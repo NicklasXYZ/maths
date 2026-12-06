@@ -1,8 +1,79 @@
+import gleam/int
 import gleam/list
 import gleam/set
 import gleam/yielder
 import gleam_community/maths
 import gleeunit/should
+
+pub fn permutation_iteration_order_test() {
+  let assert Ok(permutations) = maths.list_permutation([1, 2, 3], 3)
+  permutations
+  |> yielder.to_list()
+  |> should.equal([
+    [1, 2, 3],
+    [1, 3, 2],
+    [2, 1, 3],
+    [2, 3, 1],
+    [3, 1, 2],
+    [3, 2, 1],
+  ])
+
+  let assert Ok(permutations) =
+    maths.list_permutation_with_repetitions([1, 2], 3)
+  permutations
+  |> yielder.to_list()
+  |> should.equal([
+    [1, 1, 1],
+    [1, 1, 2],
+    [1, 2, 1],
+    [1, 2, 2],
+    [2, 1, 1],
+    [2, 1, 2],
+    [2, 2, 1],
+    [2, 2, 2],
+  ])
+
+  // Check that equal values at different positions are treated as separate choices
+  let assert Ok(permutations) = maths.list_permutation([1, 1, 2], 2)
+  permutations
+  |> yielder.to_list()
+  |> should.equal([[1, 1], [1, 2], [1, 1], [1, 2], [2, 1], [2, 1]])
+
+  let assert Ok(permutations) =
+    maths.list_permutation_with_repetitions([1, 1], 2)
+  permutations
+  |> yielder.to_list()
+  |> should.equal([[1, 1], [1, 1], [1, 1], [1, 1]])
+
+  let assert Ok(permutations) = maths.list_permutation([], 0)
+  permutations |> yielder.to_list() |> should.equal([[]])
+  let assert Ok(permutations) = maths.list_permutation([], 1)
+  permutations |> yielder.to_list() |> should.equal([])
+}
+
+pub fn deep_lazy_permutation_test() {
+  // Check that a long permutation does not overflow the JavaScript stack
+  // There is only one possible result, so the length is what we are testing
+  // 5000 is just a large test input, not a limit on the supported length
+  let assert Ok(permutations) =
+    maths.list_permutation_with_repetitions([1], 5000)
+  let assert yielder.Next(first, rest) = yielder.step(permutations)
+  first |> list.length() |> should.equal(5000)
+  first |> list.all(fn(value) { value == 1 }) |> should.be_true()
+  yielder.step(rest) |> should.equal(yielder.Done)
+
+  // Try the same without repetitions
+  // Getting the first result should not generate all 5000! permutations
+  let input = int.range(1, 5001, [], list.prepend)
+  input |> list.length() |> should.equal(5000)
+  let assert Ok(permutations) = maths.list_permutation(input, 5000)
+  let assert yielder.Next(first, _) = yielder.step(permutations)
+  first |> list.length() |> should.equal(5000)
+  first
+  |> list.zip(input)
+  |> list.all(fn(pair) { pair.0 == pair.1 })
+  |> should.be_true()
+}
 
 pub fn int_factorial_test() {
   // Invalid input gives an error (factorial of negative number)
@@ -85,6 +156,12 @@ pub fn int_combination_without_repetitions_test() {
   // Valid input with larger values of n and k
   maths.combination(7, 5)
   |> should.equal(Ok(21))
+
+  // Should be equal to 55! / (26! * 29!), also checked with Python's math.comb
+  // The result fits within JavaScript's safe integer range (2^53 - 1), but
+  // multiplying before cancelling the denominator can lose precision
+  maths.combination(55, 26)
+  |> should.equal(Ok(3_560_597_348_629_860))
 }
 
 pub fn math_permutation_with_repetitions_test() {
@@ -114,6 +191,11 @@ pub fn math_permutation_with_repetitions_test() {
 
   maths.permutation_with_repetitions(3, 10)
   |> should.equal(Ok(59_049))
+
+  // Should be equal to 3^20: three choices at each of 20 positions
+  // This is larger than a signed 32-bit integer but still exact in JavaScript
+  maths.permutation_with_repetitions(3, 20)
+  |> should.equal(Ok(3_486_784_401))
 }
 
 pub fn math_permutation_without_repetitions_test() {
@@ -643,6 +725,16 @@ pub fn list_combination_without_repetitions_test() {
   |> yielder.to_list()
   |> list.length()
   |> should.equal(1)
+  // Check that getting the first result does not generate all combinations
+  // There are 39 input values, giving C(39, 20) = 68_923_264_410 combinations
+  let large_input = int.range(1, 40, [], list.prepend)
+  let assert Ok(lazy_combinations) =
+    large_input
+    |> maths.list_combination(20)
+  let assert yielder.Next(first_combination, _) =
+    yielder.step(lazy_combinations)
+  first_combination
+  |> should.equal(list.take(large_input, 20))
 }
 
 pub fn combination_alignment_test() {

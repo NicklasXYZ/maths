@@ -4,6 +4,68 @@ import gleam/yielder
 import gleam_community/maths
 import gleeunit/should
 
+// Check the lengths first, since zip would otherwise ignore any extra values
+fn zip_equal_length(actual: List(a), expected: List(b)) -> List(#(a, b)) {
+  list.length(actual) |> should.equal(list.length(expected))
+  list.zip(actual, expected)
+}
+
+fn assert_linear_points(
+  start: Float,
+  stop: Float,
+  steps: Int,
+  endpoint: Bool,
+  expected: List(Float),
+) {
+  let assert Ok(eager) = maths.linear_space(start, stop, steps, endpoint)
+  let assert Ok(lazy) = maths.yield_linear_space(start, stop, steps, endpoint)
+  let lazy = yielder.to_list(lazy)
+  eager |> list.length() |> should.equal(steps)
+  lazy |> list.length() |> should.equal(steps)
+  eager |> should.equal(expected)
+  lazy |> should.equal(expected)
+}
+
+pub fn linear_space_indexed_interpolation_test() {
+  // Try with endpoints only two float steps apart (a difference of 2^-51)
+  // Four intervals give increments of 2^-53, half the spacing between floats
+  // Rounding ties to even gives repeated values, but the endpoints should
+  // still be included and the sequence should not get stuck at the start
+  assert_linear_points(1.0, 1.0000000000000004, 5, True, [
+    1.0,
+    1.0,
+    1.0000000000000002,
+    1.0000000000000004,
+    1.0000000000000004,
+  ])
+  assert_linear_points(1.0000000000000004, 1.0, 5, True, [
+    1.0000000000000004,
+    1.0000000000000004,
+    1.0000000000000002,
+    1.0,
+    1.0,
+  ])
+
+  // Check that the endpoint is kept even when start + (stop - start) loses it
+  assert_linear_points(-1.0, 1.0e-16, 3, True, [-1.0, -0.5, 1.0e-16])
+  assert_linear_points(10.0, 20.0, 5, True, [10.0, 12.5, 15.0, 17.5, 20.0])
+  assert_linear_points(20.0, 10.0, 5, True, [20.0, 17.5, 15.0, 12.5, 10.0])
+  assert_linear_points(10.0, 20.0, 5, False, [10.0, 12.0, 14.0, 16.0, 18.0])
+  assert_linear_points(20.0, 10.0, 5, False, [20.0, 18.0, 16.0, 14.0, 12.0])
+  assert_linear_points(0.1, 0.1, 3, True, [0.1, 0.1, 0.1])
+  assert_linear_points(1.0, 2.0, 0, True, [])
+  assert_linear_points(1.0, 2.0, 1, True, [1.0])
+  assert_linear_points(1.0, 2.0, 1, False, [1.0])
+
+  let assert Ok(points) = maths.linear_space(0.0, 1.0, 10, True)
+  let assert Ok(lazy) = maths.yield_linear_space(0.0, 1.0, 10, True)
+  points |> list.length() |> should.equal(10)
+  points |> list.first() |> should.equal(Ok(0.0))
+  points |> list.last() |> should.equal(Ok(1.0))
+  points |> list.all(fn(x) { x >=. 0.0 && x <=. 1.0 }) |> should.be_true()
+  lazy |> yielder.to_list() |> should.equal(points)
+}
+
 pub fn yield_linear_space_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
@@ -12,7 +74,9 @@ pub fn yield_linear_space_test() {
   // ---> With endpoint included
   let assert Ok(linspace) = maths.yield_linear_space(10.0, 50.0, 5, True)
   maths.all_close(
-    linspace |> yielder.to_list() |> list.zip([10.0, 20.0, 30.0, 40.0, 50.0]),
+    linspace
+      |> yielder.to_list()
+      |> zip_equal_length([10.0, 20.0, 30.0, 40.0, 50.0]),
     0.0,
     tol,
   )
@@ -21,7 +85,9 @@ pub fn yield_linear_space_test() {
 
   let assert Ok(linspace) = maths.yield_linear_space(10.0, 20.0, 5, True)
   maths.all_close(
-    linspace |> yielder.to_list() |> list.zip([10.0, 12.5, 15.0, 17.5, 20.0]),
+    linspace
+      |> yielder.to_list()
+      |> zip_equal_length([10.0, 12.5, 15.0, 17.5, 20.0]),
     0.0,
     tol,
   )
@@ -52,7 +118,9 @@ pub fn yield_linear_space_test() {
   // Without endpoint included
   let assert Ok(linspace) = maths.yield_linear_space(10.0, 50.0, 5, False)
   maths.all_close(
-    linspace |> yielder.to_list() |> list.zip([10.0, 18.0, 26.0, 34.0, 42.0]),
+    linspace
+      |> yielder.to_list()
+      |> zip_equal_length([10.0, 18.0, 26.0, 34.0, 42.0]),
     0.0,
     tol,
   )
@@ -61,7 +129,9 @@ pub fn yield_linear_space_test() {
 
   let assert Ok(linspace) = maths.yield_linear_space(10.0, 20.0, 5, False)
   maths.all_close(
-    linspace |> yielder.to_list() |> list.zip([10.0, 12.0, 14.0, 16.0, 18.0]),
+    linspace
+      |> yielder.to_list()
+      |> zip_equal_length([10.0, 12.0, 14.0, 16.0, 18.0]),
     0.0,
     tol,
   )
@@ -73,7 +143,7 @@ pub fn yield_linear_space_test() {
   maths.all_close(
     linspace
       |> yielder.to_list()
-      |> list.zip([10.0, -2.0, -14.0, -26.0, -38.0]),
+      |> zip_equal_length([10.0, -2.0, -14.0, -26.0, -38.0]),
     0.0,
     tol,
   )
@@ -84,7 +154,7 @@ pub fn yield_linear_space_test() {
   maths.all_close(
     linspace
       |> yielder.to_list()
-      |> list.zip([10.0, 2.5, -5.0, -12.5, -20.0]),
+      |> zip_equal_length([10.0, 2.5, -5.0, -12.5, -20.0]),
     0.0,
     tol,
   )
@@ -94,7 +164,9 @@ pub fn yield_linear_space_test() {
   // Try with negative start
   let assert Ok(linspace) = maths.yield_linear_space(-10.0, 50.0, 5, False)
   maths.all_close(
-    linspace |> yielder.to_list() |> list.zip([-10.0, 2.0, 14.0, 26.0, 38.0]),
+    linspace
+      |> yielder.to_list()
+      |> zip_equal_length([-10.0, 2.0, 14.0, 26.0, 38.0]),
     0.0,
     tol,
   )
@@ -103,7 +175,9 @@ pub fn yield_linear_space_test() {
 
   let assert Ok(linspace) = maths.yield_linear_space(-10.0, 20.0, 5, True)
   maths.all_close(
-    linspace |> yielder.to_list() |> list.zip([-10.0, -2.5, 5.0, 12.5, 20.0]),
+    linspace
+      |> yielder.to_list()
+      |> zip_equal_length([-10.0, -2.5, 5.0, 12.5, 20.0]),
     0.0,
     tol,
   )
@@ -115,7 +189,9 @@ pub fn yield_linear_space_test() {
   // step increment will be 0
   let assert Ok(linspace) = maths.yield_linear_space(10.0, 10.0, 5, True)
   maths.all_close(
-    linspace |> yielder.to_list() |> list.zip([10.0, 10.0, 10.0, 10.0, 10.0]),
+    linspace
+      |> yielder.to_list()
+      |> zip_equal_length([10.0, 10.0, 10.0, 10.0, 10.0]),
     0.0,
     tol,
   )
@@ -124,7 +200,9 @@ pub fn yield_linear_space_test() {
 
   let assert Ok(linspace) = maths.yield_linear_space(10.0, 10.0, 5, False)
   maths.all_close(
-    linspace |> yielder.to_list() |> list.zip([10.0, 10.0, 10.0, 10.0, 10.0]),
+    linspace
+      |> yielder.to_list()
+      |> zip_equal_length([10.0, 10.0, 10.0, 10.0, 10.0]),
     0.0,
     tol,
   )
@@ -144,7 +222,7 @@ pub fn list_linear_space_test() {
   // ---> With endpoint included
   let assert Ok(linspace) = maths.linear_space(10.0, 50.0, 5, True)
   maths.all_close(
-    linspace |> list.zip([10.0, 20.0, 30.0, 40.0, 50.0]),
+    linspace |> zip_equal_length([10.0, 20.0, 30.0, 40.0, 50.0]),
     0.0,
     tol,
   )
@@ -153,7 +231,7 @@ pub fn list_linear_space_test() {
 
   let assert Ok(linspace) = maths.linear_space(10.0, 20.0, 5, True)
   maths.all_close(
-    linspace |> list.zip([10.0, 12.5, 15.0, 17.5, 20.0]),
+    linspace |> zip_equal_length([10.0, 12.5, 15.0, 17.5, 20.0]),
     0.0,
     tol,
   )
@@ -180,7 +258,7 @@ pub fn list_linear_space_test() {
   // Without endpoint included
   let assert Ok(linspace) = maths.linear_space(10.0, 50.0, 5, False)
   maths.all_close(
-    linspace |> list.zip([10.0, 18.0, 26.0, 34.0, 42.0]),
+    linspace |> zip_equal_length([10.0, 18.0, 26.0, 34.0, 42.0]),
     0.0,
     tol,
   )
@@ -189,7 +267,7 @@ pub fn list_linear_space_test() {
 
   let assert Ok(linspace) = maths.linear_space(10.0, 20.0, 5, False)
   maths.all_close(
-    linspace |> list.zip([10.0, 12.0, 14.0, 16.0, 18.0]),
+    linspace |> zip_equal_length([10.0, 12.0, 14.0, 16.0, 18.0]),
     0.0,
     tol,
   )
@@ -200,7 +278,7 @@ pub fn list_linear_space_test() {
   let assert Ok(linspace) = maths.linear_space(10.0, -50.0, 5, False)
   maths.all_close(
     linspace
-      |> list.zip([10.0, -2.0, -14.0, -26.0, -38.0]),
+      |> zip_equal_length([10.0, -2.0, -14.0, -26.0, -38.0]),
     0.0,
     tol,
   )
@@ -210,7 +288,7 @@ pub fn list_linear_space_test() {
   let assert Ok(linspace) = maths.linear_space(10.0, -20.0, 5, True)
   maths.all_close(
     linspace
-      |> list.zip([10.0, 2.5, -5.0, -12.5, -20.0]),
+      |> zip_equal_length([10.0, 2.5, -5.0, -12.5, -20.0]),
     0.0,
     tol,
   )
@@ -220,7 +298,7 @@ pub fn list_linear_space_test() {
   // Try with negative start
   let assert Ok(linspace) = maths.linear_space(-10.0, 50.0, 5, False)
   maths.all_close(
-    linspace |> list.zip([-10.0, 2.0, 14.0, 26.0, 38.0]),
+    linspace |> zip_equal_length([-10.0, 2.0, 14.0, 26.0, 38.0]),
     0.0,
     tol,
   )
@@ -229,7 +307,7 @@ pub fn list_linear_space_test() {
 
   let assert Ok(linspace) = maths.linear_space(-10.0, 20.0, 5, True)
   maths.all_close(
-    linspace |> list.zip([-10.0, -2.5, 5.0, 12.5, 20.0]),
+    linspace |> zip_equal_length([-10.0, -2.5, 5.0, 12.5, 20.0]),
     0.0,
     tol,
   )
@@ -241,7 +319,7 @@ pub fn list_linear_space_test() {
   // step increment will be 0
   let assert Ok(linspace) = maths.linear_space(10.0, 10.0, 5, True)
   maths.all_close(
-    linspace |> list.zip([10.0, 10.0, 10.0, 10.0, 10.0]),
+    linspace |> zip_equal_length([10.0, 10.0, 10.0, 10.0, 10.0]),
     0.0,
     tol,
   )
@@ -250,7 +328,7 @@ pub fn list_linear_space_test() {
 
   let assert Ok(linspace) = maths.linear_space(10.0, 10.0, 5, False)
   maths.all_close(
-    linspace |> list.zip([10.0, 10.0, 10.0, 10.0, 10.0]),
+    linspace |> zip_equal_length([10.0, 10.0, 10.0, 10.0, 10.0]),
     0.0,
     tol,
   )
@@ -272,7 +350,7 @@ pub fn yield_logarithmic_space_test() {
     maths.yield_logarithmic_space(1.0, 3.0, 3, True, 10.0)
 
   maths.all_close(
-    logspace |> yielder.to_list() |> list.zip([10.0, 100.0, 1000.0]),
+    logspace |> yielder.to_list() |> zip_equal_length([10.0, 100.0, 1000.0]),
     0.0,
     tol,
   )
@@ -314,7 +392,7 @@ pub fn yield_logarithmic_space_test() {
   let assert Ok(logspace) =
     maths.yield_logarithmic_space(1.0, -3.0, 3, True, 10.0)
   maths.all_close(
-    logspace |> yielder.to_list() |> list.zip([10.0, 0.1, 0.001]),
+    logspace |> yielder.to_list() |> zip_equal_length([10.0, 0.1, 0.001]),
     0.0,
     tol,
   )
@@ -325,7 +403,7 @@ pub fn yield_logarithmic_space_test() {
   let assert Ok(logspace) =
     maths.yield_logarithmic_space(-1.0, 3.0, 3, True, 10.0)
   maths.all_close(
-    logspace |> yielder.to_list() |> list.zip([0.1, 10.0, 1000.0]),
+    logspace |> yielder.to_list() |> zip_equal_length([0.1, 10.0, 1000.0]),
     0.0,
     tol,
   )
@@ -336,10 +414,11 @@ pub fn yield_logarithmic_space_test() {
   // - Positive start, stop
   let assert Ok(logspace) =
     maths.yield_logarithmic_space(1.0, 3.0, 3, False, 10.0)
+  // Without the endpoint, the values should be 10^1, 10^(5/3), and 10^(7/3)
   maths.all_close(
     logspace
       |> yielder.to_list()
-      |> list.zip([10.0, 46.41588833612779, 215.44346900318834]),
+      |> zip_equal_length([10.0, 46.41588833612779, 215.44346900318834]),
     0.0,
     tol,
   )
@@ -354,7 +433,7 @@ pub fn yield_logarithmic_space_test() {
   maths.all_close(
     logspace
       |> yielder.to_list()
-      |> list.zip([3125.0, 3125.0, 3125.0, 3125.0, 3125.0]),
+      |> zip_equal_length([3125.0, 3125.0, 3125.0, 3125.0, 3125.0]),
     0.0,
     tol,
   )
@@ -365,7 +444,7 @@ pub fn yield_logarithmic_space_test() {
   maths.all_close(
     logspace
       |> yielder.to_list()
-      |> list.zip([3125.0, 3125.0, 3125.0, 3125.0, 3125.0]),
+      |> zip_equal_length([3125.0, 3125.0, 3125.0, 3125.0, 3125.0]),
     0.0,
     tol,
   )
@@ -392,7 +471,7 @@ pub fn list_logarithmic_space_test() {
   // ---> With endpoint included
   // - Positive start, stop
   let assert Ok(logspace) = maths.logarithmic_space(1.0, 3.0, 3, True, 10.0)
-  maths.all_close(logspace |> list.zip([10.0, 100.0, 1000.0]), 0.0, tol)
+  maths.all_close(logspace |> zip_equal_length([10.0, 100.0, 1000.0]), 0.0, tol)
   |> list.all(fn(x) { x == True })
   |> should.be_true()
 
@@ -419,22 +498,23 @@ pub fn list_logarithmic_space_test() {
 
   // - Positive start, negative stop
   let assert Ok(logspace) = maths.logarithmic_space(1.0, -3.0, 3, True, 10.0)
-  maths.all_close(logspace |> list.zip([10.0, 0.1, 0.001]), 0.0, tol)
+  maths.all_close(logspace |> zip_equal_length([10.0, 0.1, 0.001]), 0.0, tol)
   |> list.all(fn(x) { x == True })
   |> should.be_true()
 
   // - Positive stop, negative start
   let assert Ok(logspace) = maths.logarithmic_space(-1.0, 3.0, 3, True, 10.0)
-  maths.all_close(logspace |> list.zip([0.1, 10.0, 1000.0]), 0.0, tol)
+  maths.all_close(logspace |> zip_equal_length([0.1, 10.0, 1000.0]), 0.0, tol)
   |> list.all(fn(x) { x == True })
   |> should.be_true()
 
   // ----> Without endpoint included
   // - Positive start, stop
   let assert Ok(logspace) = maths.logarithmic_space(1.0, 3.0, 3, False, 10.0)
+  // Without the endpoint, the values should be 10^1, 10^(5/3), and 10^(7/3)
   maths.all_close(
     logspace
-      |> list.zip([10.0, 46.41588833612779, 215.44346900318834]),
+      |> zip_equal_length([10.0, 46.41588833612779, 215.44346900318834]),
     0.0,
     tol,
   )
@@ -452,7 +532,7 @@ pub fn list_logarithmic_space_test() {
   let assert Ok(logspace) = maths.logarithmic_space(5.0, 5.0, 5, True, 5.0)
   maths.all_close(
     logspace
-      |> list.zip([3125.0, 3125.0, 3125.0, 3125.0, 3125.0]),
+      |> zip_equal_length([3125.0, 3125.0, 3125.0, 3125.0, 3125.0]),
     0.0,
     tol,
   )
@@ -461,7 +541,7 @@ pub fn list_logarithmic_space_test() {
   let assert Ok(logspace) = maths.logarithmic_space(5.0, 5.0, 5, False, 5.0)
   maths.all_close(
     logspace
-      |> list.zip([3125.0, 3125.0, 3125.0, 3125.0, 3125.0]),
+      |> zip_equal_length([3125.0, 3125.0, 3125.0, 3125.0, 3125.0]),
     0.0,
     tol,
   )
@@ -485,7 +565,7 @@ pub fn yield_geometric_space_test() {
   // - Positive start, stop
   let assert Ok(logspace) = maths.yield_geometric_space(10.0, 1000.0, 3, True)
   maths.all_close(
-    logspace |> yielder.to_list() |> list.zip([10.0, 100.0, 1000.0]),
+    logspace |> yielder.to_list() |> zip_equal_length([10.0, 100.0, 1000.0]),
     0.0,
     tol,
   )
@@ -521,7 +601,7 @@ pub fn yield_geometric_space_test() {
   // - Decreasing positive range
   let assert Ok(logspace) = maths.yield_geometric_space(10.0, 0.001, 3, True)
   maths.all_close(
-    logspace |> yielder.to_list() |> list.zip([10.0, 0.1, 0.001]),
+    logspace |> yielder.to_list() |> zip_equal_length([10.0, 0.1, 0.001]),
     0.0,
     tol,
   )
@@ -531,7 +611,7 @@ pub fn yield_geometric_space_test() {
   // - Increasing positive range with fractional start
   let assert Ok(logspace) = maths.yield_geometric_space(0.1, 1000.0, 3, True)
   maths.all_close(
-    logspace |> yielder.to_list() |> list.zip([0.1, 10.0, 1000.0]),
+    logspace |> yielder.to_list() |> zip_equal_length([0.1, 10.0, 1000.0]),
     0.0,
     tol,
   )
@@ -541,10 +621,12 @@ pub fn yield_geometric_space_test() {
   // ----> Without endpoint included
   // - Positive start, stop
   let assert Ok(logspace) = maths.yield_geometric_space(10.0, 1000.0, 3, False)
+  // Without the endpoint, the ratio is (1000/10)^(1/3) = 10^(2/3)
+  // The values should therefore be 10^1, 10^(5/3), and 10^(7/3)
   maths.all_close(
     logspace
       |> yielder.to_list()
-      |> list.zip([10.0, 46.41588833612779, 215.44346900318834]),
+      |> zip_equal_length([10.0, 46.41588833612779, 215.44346900318834]),
     0.0,
     tol,
   )
@@ -558,7 +640,7 @@ pub fn yield_geometric_space_test() {
   maths.all_close(
     logspace
       |> yielder.to_list()
-      |> list.zip([5.0, 5.0, 5.0, 5.0, 5.0]),
+      |> zip_equal_length([5.0, 5.0, 5.0, 5.0, 5.0]),
     0.0,
     tol,
   )
@@ -569,7 +651,7 @@ pub fn yield_geometric_space_test() {
   maths.all_close(
     logspace
       |> yielder.to_list()
-      |> list.zip([5.0, 5.0, 5.0, 5.0, 5.0]),
+      |> zip_equal_length([5.0, 5.0, 5.0, 5.0, 5.0]),
     0.0,
     tol,
   )
@@ -601,7 +683,7 @@ pub fn list_geometric_space_test() {
   // ---> With endpoint included
   // - Positive start, stop
   let assert Ok(logspace) = maths.geometric_space(10.0, 1000.0, 3, True)
-  maths.all_close(logspace |> list.zip([10.0, 100.0, 1000.0]), 0.0, tol)
+  maths.all_close(logspace |> zip_equal_length([10.0, 100.0, 1000.0]), 0.0, tol)
   |> list.all(fn(x) { x == True })
   |> should.be_true()
 
@@ -628,22 +710,24 @@ pub fn list_geometric_space_test() {
 
   // - Decreasing positive range
   let assert Ok(logspace) = maths.geometric_space(10.0, 0.001, 3, True)
-  maths.all_close(logspace |> list.zip([10.0, 0.1, 0.001]), 0.0, tol)
+  maths.all_close(logspace |> zip_equal_length([10.0, 0.1, 0.001]), 0.0, tol)
   |> list.all(fn(x) { x == True })
   |> should.be_true()
 
   // - Increasing positive range with fractional start
   let assert Ok(logspace) = maths.geometric_space(0.1, 1000.0, 3, True)
-  maths.all_close(logspace |> list.zip([0.1, 10.0, 1000.0]), 0.0, tol)
+  maths.all_close(logspace |> zip_equal_length([0.1, 10.0, 1000.0]), 0.0, tol)
   |> list.all(fn(x) { x == True })
   |> should.be_true()
 
   // ----> Without endpoint included
   // - Positive start, stop
   let assert Ok(logspace) = maths.geometric_space(10.0, 1000.0, 3, False)
+  // Without the endpoint, the ratio is (1000/10)^(1/3) = 10^(2/3)
+  // The values should therefore be 10^1, 10^(5/3), and 10^(7/3)
   maths.all_close(
     logspace
-      |> list.zip([10.0, 46.41588833612779, 215.44346900318834]),
+      |> zip_equal_length([10.0, 46.41588833612779, 215.44346900318834]),
     0.0,
     tol,
   )
@@ -656,7 +740,7 @@ pub fn list_geometric_space_test() {
   let assert Ok(logspace) = maths.geometric_space(5.0, 5.0, 5, True)
   maths.all_close(
     logspace
-      |> list.zip([5.0, 5.0, 5.0, 5.0, 5.0]),
+      |> zip_equal_length([5.0, 5.0, 5.0, 5.0, 5.0]),
     0.0,
     tol,
   )
@@ -666,7 +750,7 @@ pub fn list_geometric_space_test() {
   let assert Ok(logspace) = maths.geometric_space(5.0, 5.0, 5, False)
   maths.all_close(
     logspace
-      |> list.zip([5.0, 5.0, 5.0, 5.0, 5.0]),
+      |> zip_equal_length([5.0, 5.0, 5.0, 5.0, 5.0]),
     0.0,
     tol,
   )
@@ -708,7 +792,7 @@ pub fn list_step_range_test() {
   |> should.equal([0.0, 0.6])
 
   let range = maths.step_range(0.0, 1.0, 0.3)
-  maths.all_close(list.zip(range, [0.0, 0.3, 0.6, 0.9]), 0.0, tol)
+  maths.all_close(zip_equal_length(range, [0.0, 0.3, 0.6, 0.9]), 0.0, tol)
   |> list.all(fn(x) { x == True })
   |> should.be_true()
   range
@@ -738,6 +822,11 @@ pub fn list_step_range_test() {
   // A zero step cannot advance, so it returns an empty range.
   maths.step_range(0.0, 1.0, 0.0)
   |> should.equal([])
+
+  // Check that the range stops when the step is too small to change the value
+  // Start = 2^53, where floats are spaced 2 apart, so adding 1 rounds to start
+  maths.step_range(9_007_199_254_740_992.0, 9_007_199_254_741_000.0, 1.0)
+  |> should.equal([9_007_199_254_740_992.0])
 }
 
 pub fn yield_step_range_test() {
@@ -763,7 +852,7 @@ pub fn yield_step_range_test() {
   let range =
     maths.yield_step_range(0.0, 1.0, 0.3)
     |> yielder.to_list()
-  maths.all_close(list.zip(range, [0.0, 0.3, 0.6, 0.9]), 0.0, tol)
+  maths.all_close(zip_equal_length(range, [0.0, 0.3, 0.6, 0.9]), 0.0, tol)
   |> list.all(fn(x) { x == True })
   |> should.be_true()
   range
@@ -799,6 +888,12 @@ pub fn yield_step_range_test() {
   maths.yield_step_range(0.0, 1.0, 0.0)
   |> yielder.to_list()
   |> should.equal([])
+
+  // Check the same case for the lazy range
+  // Start = 2^53 and stop = 2^53 + 8, but adding 1 still rounds to start
+  maths.yield_step_range(9_007_199_254_740_992.0, 9_007_199_254_741_000.0, 1.0)
+  |> yielder.to_list()
+  |> should.equal([9_007_199_254_740_992.0])
 }
 
 pub fn yield_symmetric_space_test() {
@@ -830,10 +925,11 @@ pub fn yield_symmetric_space_test() {
 
   // Even number of points
   let assert Ok(sym_space) = maths.yield_symmetric_space(0.0, 2.0, 4)
+  // Should be approximately equal to [-2, -2/3, 2/3, 2]
   maths.all_close(
     sym_space
       |> yielder.to_list()
-      |> list.zip([-2.0, -0.6666666666666667, 0.6666666666666665, 2.0]),
+      |> zip_equal_length([-2.0, -0.6666666666666667, 0.6666666666666665, 2.0]),
     0.0,
     tolerance,
   )
@@ -883,9 +979,10 @@ pub fn list_symmetric_space_test() {
 
   // Even number of points
   let assert Ok(sym_space) = maths.symmetric_space(0.0, 2.0, 4)
+  // Should be approximately equal to [-2, -2/3, 2/3, 2]
   maths.all_close(
     sym_space
-      |> list.zip([-2.0, -0.6666666666666667, 0.6666666666666665, 2.0]),
+      |> zip_equal_length([-2.0, -0.6666666666666667, 0.6666666666666665, 2.0]),
     0.0,
     tolerance,
   )

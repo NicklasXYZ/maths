@@ -84,27 +84,13 @@ with the prefix `gleam_community_`. You can add them to your Gleam projects dire
 gleam add gleam_community_maths
 ```
 
-## Library Conventions
+## Numerical Limitations
 
-The library uses a few rules of thumb for edge cases:
+The library is intended to work with reasonable ranges of numbers. Inputs,
+intermediate calculations, and results should be finite and fit within the
+target's numeric range. On JavaScript, exact integer calculations should stay
+within `±9_007_199_254_740_991`.
 
-- Plain-value-returning functions: functions that return a plain value and
-  internally encounter division by zero use zero for that division when the
-  result can still be meaningfully carried forward. This follows Gleam's direct
-  division-by-zero convention. For example, `complex.divide` and
-  `complex.reciprocal` return a complex number whose real and imaginary parts
-  are both `0.0` when the complex denominator is zero.
-- Result-returning functions: functions that return `Result` use `Error(Nil)`
-  when returning zero would be misleading, when the calculation cannot be
-  meaningfully carried forward, or when there is no meaningful value to return.
-  Examples include `maths.euclidean_modulo` when the divisor is zero,
-  `maths.tan` at values where the tangent is undefined,
-  `maths.cosine_similarity` when one vector has zero length,
-  `maths.natural_logarithm` for values outside the logarithm's domain, and
-  `maths.standard_deviation` when there is not enough data.
-- Predicate functions: checks return `Bool`. If the check cannot be meaningfully
-  answered, the function returns `False`; for example, `maths.is_divisible`
-  returns `False` when the divisor is zero.
-- Sequence builder functions: range builders such as `maths.step_range` and
-  `maths.yield_step_range` return lists or yielders. A zero increment cannot
-  make progress, so these functions return empty sequences.
+Floating-point results may be approximate. Overflow, underflow, non-finite
+values, and extreme-number platform differences are left to the user to handle.
+See the API documentation for function-specific limitations and edge cases.

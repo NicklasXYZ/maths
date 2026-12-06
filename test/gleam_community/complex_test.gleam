@@ -2,7 +2,7 @@ import gleam/float
 import gleam/function
 import gleam/list
 import gleam/order.{Eq, Gt, Lt}
-import gleam_community/complex.{Complex}
+import gleam_community/complex.{type Complex, Complex}
 import gleam_community/maths
 import gleeunit/should
 
@@ -466,6 +466,51 @@ pub fn mean_default_test() {
   |> should.equal(Complex(-0.25, 0.25))
 }
 
+pub fn mean_with_cancellation_test() {
+  // Check that the small real and imaginary parts are kept in different orders
+  // The larger values cancel out, so each remaining part should be divided by 3
+  let a = Complex(1.0, -1.0)
+  let b = Complex(0.0000000000000001, -0.0000000000000001)
+  let c = Complex(-1.0, 1.0)
+
+  [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]]
+  |> list.each(fn(values) {
+    let assert Ok(actual) = complex.mean(values)
+    // Use zero absolute tolerance so an incorrect result of zero does not pass
+    actual.real
+    |> maths.is_close(b.real /. 3.0, 0.00000000000001, 0.0)
+    |> should.be_true
+    actual.imaginary
+    |> maths.is_close(b.imaginary /. 3.0, 0.00000000000001, 0.0)
+    |> should.be_true
+  })
+}
+
+pub fn mean_with_real_values_test() {
+  // A list of real numbers should give the same mean in both modules
+  [
+    [1.0, 0.0000000000000001, -1.0],
+    [1.0, 2.0, 3.0],
+    [-3.0, -2.0, -1.0],
+    [42.0],
+  ]
+  |> list.each(fn(values) {
+    let assert Ok(expected) = maths.mean(values)
+    values
+    |> list.map(complex.from_float)
+    |> complex.mean
+    |> should.equal(Ok(Complex(expected, 0.0)))
+  })
+}
+
+pub fn mean_with_repeated_values_test() {
+  // Taking the mean of repeated values should preserve both parts exactly
+  // Adding 0.1 three times and dividing by 3 introduces a rounding error
+  let value = Complex(0.1, -0.1)
+  complex.mean([value, value, value])
+  |> should.equal(Ok(value))
+}
+
 pub fn all_close_absolute_positive_test() {
   complex.all_close(
     [
@@ -539,6 +584,7 @@ pub fn natural_logarithm_zero_test() {
 }
 
 pub fn natural_logarithm_default_test() {
+  // Should be equal to ln(2) / 2 + i * pi / 4 on the principal branch
   complex.natural_logarithm(Complex(1.0, 1.0))
   |> should.be_ok
   |> complex.is_close(
@@ -554,6 +600,62 @@ pub fn natural_logarithm_negative_real_principal_value_test() {
   |> should.be_ok
   |> complex.is_close(Complex(0.0, maths.pi()), 0.0, 0.01)
   |> should.be_true
+}
+
+pub fn natural_logarithm_near_unit_test() {
+  // Check that the small real part is preserved when the modulus is near 1
+  // For 1 + i*y, it is about y^2 / 2, even if sqrt(1 + y^2) rounds to 1
+  // Expected real parts use ln(x^2 + y^2) / 2 with 90-digit Decimal
+  // arithmetic on the exact Float inputs; angles were checked with Python's cmath
+  [
+    #(Complex(1.0, 1.0e-8), Complex(5.0e-17, 1.0e-8)),
+    #(Complex(1.0, -1.0e-8), Complex(5.0e-17, -1.0e-8)),
+    #(Complex(1.0, 1.0e-20), Complex(5.0e-41, 1.0e-20)),
+    #(Complex(1.0e-8, 1.0), Complex(5.0e-17, 1.5707963167948966)),
+    #(Complex(-1.0, 1.0e-8), Complex(5.0e-17, 3.141592643589793)),
+    #(Complex(-1.0, -1.0e-8), Complex(5.0e-17, -3.141592643589793)),
+    // Try with the closest Float values below and above 1
+    // The real part should be negative below 1 and positive above 1 here
+    #(
+      Complex(0.9999999999999999, 1.0e-8),
+      Complex(-6.102230246251565e-17, 1.0e-8),
+    ),
+    #(
+      Complex(1.0000000000000002, 1.0e-8),
+      Complex(2.7204460492503126e-16, 9.999999999999997e-9),
+    ),
+    #(
+      Complex(0.0, 1.0000000000000002),
+      Complex(2.2204460492503128e-16, 1.5707963267948966),
+    ),
+  ]
+  |> list.each(fn(test_case) {
+    complex.natural_logarithm(test_case.0)
+    |> should.be_ok
+    |> assert_components_close(test_case.1)
+  })
+
+  // Check real inputs at and around 1, and around 0.5 and 2.0 where
+  // the implementation switches between formulas
+  [
+    0.25,
+    0.49999999999999994,
+    0.5,
+    0.5000000000000001,
+    0.9999999999999999,
+    1.0,
+    1.0000000000000002,
+    1.9999999999999998,
+    2.0,
+    2.0000000000000004,
+    4.0,
+  ]
+  |> list.each(fn(x) {
+    let assert Ok(log_x) = maths.natural_logarithm(x)
+    complex.natural_logarithm(Complex(x, 0.0))
+    |> should.be_ok
+    |> assert_components_close(Complex(log_x, 0.0))
+  })
 }
 
 pub fn logarithm_zero_input_test() {
@@ -578,6 +680,22 @@ pub fn logarithm_undefined_base_test() {
   |> should.be_error
 }
 
+pub fn logarithm_near_one_base_test() {
+  // Check that the small real part of Log(base) is not lost, which would
+  // make the imaginary part of the result zero
+  // Log(i) / Log(1 +/- i*epsilon) is about +/-pi/(2*epsilon) + i*pi/4
+  // Expected values were checked with Python's cmath
+  [1.0, -1.0]
+  |> list.each(fn(sign) {
+    complex.logarithm(Complex(0.0, 1.0), Complex(1.0, sign *. 1.0e-8))
+    |> should.be_ok
+    |> assert_components_close(Complex(
+      sign *. 157_079_632.67948964,
+      0.7853981633974483,
+    ))
+  })
+}
+
 pub fn logarithm_10_default_test() {
   complex.logarithm_10(Complex(100.0, 0.0))
   |> should.be_ok
@@ -588,6 +706,19 @@ pub fn logarithm_10_default_test() {
 pub fn logarithm_10_zero_test() {
   complex.logarithm_10(Complex(0.0, 0.0))
   |> should.be_error
+}
+
+pub fn logarithm_10_near_unit_test() {
+  // Should be approximately (5e-17, +/-1e-8) / ln(10), using the natural log
+  [1.0, -1.0]
+  |> list.each(fn(sign) {
+    complex.logarithm_10(Complex(1.0, sign *. 1.0e-8))
+    |> should.be_ok
+    |> assert_components_close(Complex(
+      2.171472409516259e-17,
+      sign *. 4.342944819032518e-9,
+    ))
+  })
 }
 
 pub fn square_root_zero_test() {
@@ -605,6 +736,206 @@ pub fn square_root_positive_real_test() {
   complex.square_root(Complex(4.0, 0.0))
   |> complex.is_close(Complex(2.0, 0.0), 0.0, 0.01)
   |> should.be_true
+}
+
+fn assert_components_close(actual: Complex, expected: Complex) {
+  // Check the real and imaginary parts separately using a relative tolerance
+  // This checks the small part too, and a result of zero does not pass
+  maths.is_close(actual.real, expected.real, 0.00000000000002, 0.0)
+  |> should.be_true
+  maths.is_close(actual.imaginary, expected.imaginary, 0.00000000000002, 0.0)
+  |> should.be_true
+}
+
+pub fn square_root_small_components_test() {
+  // sqrt(4 + i*y) should be about 2 + i*y/4 for small y
+  // Try with negative real inputs too, where the small part is real
+  // Positive and negative y check both sides of the branch cut
+  [
+    #(Complex(4.0, 1.0e-20), Complex(2.0, 2.5e-21)),
+    #(Complex(4.0, -1.0e-20), Complex(2.0, -2.5e-21)),
+    #(Complex(-4.0, 1.0e-20), Complex(2.5e-21, 2.0)),
+    #(Complex(-4.0, -1.0e-20), Complex(2.5e-21, -2.0)),
+  ]
+  |> list.each(fn(test_case) {
+    assert_components_close(complex.square_root(test_case.0), test_case.1)
+  })
+}
+
+pub fn inverse_functions_small_inputs_test() {
+  [
+    Complex(1.0e-20, 0.0),
+    Complex(-1.0e-20, 0.0),
+    Complex(0.0, 1.0e-20),
+    Complex(0.0, -1.0e-20),
+    Complex(1.0e-20, -2.0e-20),
+    Complex(-1.0e-20, 2.0e-20),
+  ]
+  |> list.each(fn(z) {
+    // Should be approximately equal to z near zero: each function is z + O(z^3)
+    [complex.asin, complex.atan, complex.asinh, complex.atanh]
+    |> list.each(fn(inverse) {
+      assert_components_close(inverse(z) |> should.be_ok, z)
+    })
+  })
+}
+
+pub fn inverse_functions_cancellation_regression_test() {
+  // Check against known values from Python's cmath
+  // The inputs and their squares are within the supported numeric range
+  // For x = -67_108_864 = -2^26, sqrt(x^2 + 1) rounds to |x|
+  // This makes x + sqrt(x^2 + 1) zero in the usual formula for asinh(x)
+  complex.asinh(Complex(-67_108_864.0, 0.0))
+  |> should.be_ok
+  |> assert_components_close(Complex(-18.714973875118524, 0.0))
+  // Try with inputs around 1e8, where the large result component is about ln(2e8)
+  // A small imaginary input can give a result component around 1e-8
+  // Check both components so the small one is not lost
+  complex.asinh(Complex(-100_000_000.0, 1.0))
+  |> should.be_ok
+  |> assert_components_close(Complex(-19.11382792451231, 1.0e-8))
+  complex.asin(Complex(0.0, 100_000_000.0))
+  |> should.be_ok
+  |> assert_components_close(Complex(0.0, 19.11382792451231))
+  complex.asin(Complex(-100_000_000.0, 1.0))
+  |> should.be_ok
+  |> assert_components_close(Complex(-1.5707963167948966, 19.11382792451231))
+}
+
+pub fn inverse_functions_near_branch_points_test() {
+  // Check against known values from Python's cmath near 1
+  // A relative tolerance checks that small results do not become zero
+  // acos(1 + i*epsilon) is about sqrt(epsilon)*(1 - i); acosh uses (1 + i)
+  complex.acos(Complex(1.0, 1.0e-20))
+  |> should.be_ok
+  |> assert_components_close(Complex(1.0e-10, -1.0e-10))
+  complex.acosh(Complex(1.0, 1.0e-20))
+  |> should.be_ok
+  |> assert_components_close(Complex(1.0e-10, 1.0e-10))
+  // Try with the closest Float values below and above 1
+  // Should be approximately equal to sqrt(2*abs(x - 1)), not zero
+  complex.acos(Complex(0.9999999999999999, 0.0))
+  |> should.be_ok
+  |> assert_components_close(Complex(1.4901161193847656e-8, 0.0))
+  complex.acosh(Complex(1.0000000000000002, 0.0))
+  |> should.be_ok
+  |> assert_components_close(Complex(2.1073424255447017e-8, 0.0))
+  // atanh(1 + i*epsilon) should be about ln(2/epsilon)/2 + i*pi/4
+  // Check that negating the input also negates the result near the other pole
+  complex.atanh(Complex(1.0, 1.0e-20))
+  |> should.be_ok
+  |> assert_components_close(Complex(23.37242452022043, 0.7853981633974483))
+  complex.atanh(Complex(-1.0, -1.0e-20))
+  |> should.be_ok
+  |> assert_components_close(Complex(-23.37242452022043, -0.7853981633974483))
+}
+
+pub fn inverse_functions_off_cut_quadrants_test() {
+  // Check both sides of the branch cuts against values from Python's cmath
+  // 1.3169578969248166 = ln(2 + sqrt(3)); 0.5493061443340549 = ln(3)/2
+  // The small input part, 1e-12, moves the input off the cut
+  // This changes the angles by about 1e-12/sqrt(3) for asin/asinh/acos/acosh,
+  // and 1e-12/3 for atanh
+  [#(1.0, 1.0), #(1.0, -1.0), #(-1.0, 1.0), #(-1.0, -1.0)]
+  |> list.each(fn(signs) {
+    let #(x_sign, y_sign) = signs
+    let z = Complex(x_sign *. 2.0, y_sign *. 1.0e-12)
+    complex.asin(z)
+    |> should.be_ok
+    |> assert_components_close(Complex(
+      x_sign *. 1.5707963267943192,
+      y_sign *. 1.3169578969248166,
+    ))
+    complex.atanh(z)
+    |> should.be_ok
+    |> assert_components_close(Complex(
+      x_sign *. 0.5493061443340549,
+      y_sign *. 1.5707963267945633,
+    ))
+    complex.asinh(Complex(x_sign *. 1.0e-12, y_sign *. 2.0))
+    |> should.be_ok
+    |> assert_components_close(Complex(
+      x_sign *. 1.3169578969248166,
+      y_sign *. 1.5707963267943192,
+    ))
+  })
+  complex.acos(Complex(2.0, 1.0e-12))
+  |> should.be_ok
+  |> assert_components_close(Complex(5.773502691896258e-13, -1.3169578969248166))
+  complex.acos(Complex(2.0, -1.0e-12))
+  |> should.be_ok
+  |> assert_components_close(Complex(5.773502691896258e-13, 1.3169578969248166))
+  complex.acosh(Complex(-2.0, 1.0e-12))
+  |> should.be_ok
+  |> assert_components_close(Complex(1.3169578969248166, 3.141592653589216))
+  complex.acosh(Complex(-2.0, -1.0e-12))
+  |> should.be_ok
+  |> assert_components_close(Complex(1.3169578969248166, -3.141592653589216))
+}
+
+pub fn inverse_functions_exact_cut_conventions_test() {
+  // Check that results on the cuts agree with the library's logarithmic
+  // definitions, whether or not the target distinguishes 0.0 from -0.0
+  // For these inputs, the parts other than the angles have absolute values
+  // ln(2 + sqrt(3)) and ln(3)/2
+  [1.0, -1.0]
+  |> list.each(fn(sign) {
+    complex.asin(Complex(sign *. 2.0, 0.0))
+    |> should.be_ok
+    |> assert_components_close(Complex(
+      sign *. maths.pi() /. 2.0,
+      0.0 -. sign *. 1.3169578969248166,
+    ))
+    complex.asinh(Complex(0.0, sign *. 2.0))
+    |> should.be_ok
+    |> assert_components_close(Complex(
+      sign *. 1.3169578969248166,
+      sign *. maths.pi() /. 2.0,
+    ))
+    complex.atanh(Complex(sign *. 2.0, 0.0))
+    |> should.be_ok
+    |> assert_components_close(Complex(
+      sign *. 0.5493061443340549,
+      0.0 -. sign *. maths.pi() /. 2.0,
+    ))
+    complex.atan(Complex(0.0, sign *. 2.0))
+    |> should.be_ok
+    |> assert_components_close(Complex(
+      sign *. maths.pi() /. 2.0,
+      sign *. 0.5493061443340549,
+    ))
+  })
+  complex.acos(Complex(2.0, 0.0))
+  |> should.be_ok
+  |> assert_components_close(Complex(0.0, 1.3169578969248166))
+  complex.acos(Complex(-2.0, 0.0))
+  |> should.be_ok
+  |> assert_components_close(Complex(maths.pi(), -1.3169578969248166))
+  complex.acosh(Complex(-2.0, 0.0))
+  |> should.be_ok
+  |> assert_components_close(Complex(1.3169578969248166, maths.pi()))
+}
+
+pub fn inverse_functions_round_trip_test() {
+  [
+    Complex(-3.0, -2.0),
+    Complex(-0.25, 0.5),
+    Complex(0.5, -0.25),
+    Complex(3.0, 2.0),
+  ]
+  |> list.each(fn(z) {
+    [
+      complex.asin(z) |> should.be_ok |> complex.sin,
+      complex.acos(z) |> should.be_ok |> complex.cos,
+      complex.atan(z) |> should.be_ok |> complex.tan |> should.be_ok,
+      complex.asinh(z) |> should.be_ok |> complex.sinh,
+      complex.acosh(z) |> should.be_ok |> complex.cosh,
+      complex.atanh(z) |> should.be_ok |> complex.tanh |> should.be_ok,
+    ]
+    |> list.each(fn(actual) { assert_components_close(actual, z) })
+  })
+  complex.atanh(Complex(-1.0, 0.0)) |> should.be_error
+  complex.atan(Complex(0.0, -1.0)) |> should.be_error
 }
 
 pub fn sin_zero_test() {
@@ -636,10 +967,9 @@ pub fn tan_zero_test() {
 }
 
 pub fn tan_singularity_test() {
-  // Lock in exact pole detection at pi / 2, not tolerance-based near-pole
-  // behavior.
+  // The Float approximation of pi / 2 is not the mathematical pole exactly.
   complex.tan(Complex(maths.pi() /. 2.0, 0.0))
-  |> should.be_error
+  |> should.be_ok
 }
 
 pub fn tan_default_test() {
@@ -651,6 +981,46 @@ pub fn tan_default_test() {
     0.01,
   )
   |> should.be_true
+}
+
+pub fn tan_quotient_equivalence_test() {
+  // Check that reusing scalar values gives exactly the same result as
+  // calculating sin(z) and cos(z) separately, including near the real axis.
+  tangent_quotient_inputs()
+  |> list.each(fn(z) {
+    let denominator = complex.cos(z)
+    let expected = case denominator == complex.zero() {
+      True -> Error(Nil)
+      False -> Ok(complex.divide(complex.sin(z), denominator))
+    }
+    complex.tan(z)
+    |> should.equal(expected)
+  })
+}
+
+fn tangent_quotient_inputs() -> List(Complex) {
+  // Try all pairs of these values, covering both axes, all four quadrants,
+  // tiny components, and larger components. The values beside pi/2 are its
+  // neighbouring floats, so we also check near the poles of tan and tanh.
+  let values = [
+    0.0,
+    -0.0,
+    1.0e-20,
+    -1.0e-20,
+    1.0,
+    -1.0,
+    2.0,
+    -2.0,
+    20.0,
+    -20.0,
+    1.5707963267948963,
+    maths.pi() /. 2.0,
+    1.5707963267948968,
+    0.0 -. maths.pi() /. 2.0,
+  ]
+  list.flat_map(values, fn(real) {
+    list.map(values, fn(imaginary) { Complex(real, imaginary) })
+  })
 }
 
 pub fn asin_zero_test() {
@@ -745,9 +1115,9 @@ pub fn tanh_zero_test() {
 }
 
 pub fn tanh_singularity_test() {
-  // Lock in exact pole detection at i*pi/2 for the hyperbolic tangent.
+  // The Float approximation of i*pi/2 is not the mathematical pole exactly.
   complex.tanh(Complex(0.0, maths.pi() /. 2.0))
-  |> should.be_error
+  |> should.be_ok
 }
 
 pub fn tanh_default_test() {
@@ -759,6 +1129,21 @@ pub fn tanh_default_test() {
     0.01,
   )
   |> should.be_true
+}
+
+pub fn tanh_quotient_equivalence_test() {
+  // Check that reusing scalar values gives exactly the same result as
+  // calculating sinh(z) and cosh(z) separately, including near the imaginary axis.
+  tangent_quotient_inputs()
+  |> list.each(fn(z) {
+    let denominator = complex.cosh(z)
+    let expected = case denominator == complex.zero() {
+      True -> Error(Nil)
+      False -> Ok(complex.divide(complex.sinh(z), denominator))
+    }
+    complex.tanh(z)
+    |> should.equal(expected)
+  })
 }
 
 pub fn asinh_zero_test() {

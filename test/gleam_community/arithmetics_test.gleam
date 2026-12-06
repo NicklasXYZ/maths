@@ -90,6 +90,11 @@ pub fn lcm_test() {
 
   maths.lcm(0, 0)
   |> should.equal(0)
+  // Check with b = 2a, where lcm(a, b) should be equal to b
+  // The inputs and result fit within JavaScript's safe integer range, but
+  // a * b exceeds 2^53 - 1, so we need to divide by the GCD first
+  maths.lcm(3_000_000_001, 6_000_000_002)
+  |> should.equal(6_000_000_002)
 }
 
 pub fn proper_divisors_test() {
@@ -105,6 +110,8 @@ pub fn proper_divisors_test() {
   maths.proper_divisors(18)
   |> should.equal(Ok([1, 2, 3, 6, 9]))
 
+  // Try with 8128 = 2^6 * 127, giving divisors 2^k and 127 * 2^k for k = 0..6
+  // The proper divisors should not include 8128 itself
   maths.proper_divisors(8128)
   |> should.equal(Ok([1, 2, 4, 8, 16, 32, 64, 127, 254, 508, 1016, 2032, 4064]))
 
