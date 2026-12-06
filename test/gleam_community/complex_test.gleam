@@ -146,8 +146,10 @@ pub fn from_polar_test() {
 }
 
 pub fn from_polar_zero_radius_test() {
-  complex.from_polar(0.0, 4.0)
-  |> should.equal(Complex(0.0, 0.0))
+  // A zero radius can produce -0.0 when sine and cosine are negative.
+  let actual = complex.from_polar(0.0, 4.0)
+  maths.is_close(actual.real, 0.0, 0.0, 0.0) |> should.be_true
+  maths.is_close(actual.imaginary, 0.0, 0.0, 0.0) |> should.be_true
 }
 
 pub fn to_polar_origin_test() {
@@ -290,6 +292,35 @@ pub fn power_zero_to_non_real_complex_exponent_test() {
   |> should.be_error
 }
 
+pub fn power_zero_signs_test() {
+  // All four combinations of signed zero represent the same complex origin.
+  signed_zeros()
+  |> list.each(fn(z) {
+    [0.0, -0.0]
+    |> list.each(fn(imaginary) {
+      complex.power(z, Complex(0.5, imaginary))
+      |> should.equal(Ok(complex.zero()))
+      [0.0, -0.0, -1.0]
+      |> list.each(fn(real) {
+        complex.power(z, Complex(real, imaginary)) |> should.be_error
+      })
+    })
+    complex.power(z, Complex(1.0, 1.0)) |> should.be_error
+    complex.power_with_real_exponent(z, 0.5)
+    |> should.equal(Ok(complex.zero()))
+    complex.power_with_real_exponent(z, -0.0) |> should.be_error
+  })
+}
+
+fn signed_zeros() -> List(Complex) {
+  [
+    Complex(0.0, 0.0),
+    Complex(-0.0, 0.0),
+    Complex(0.0, -0.0),
+    Complex(-0.0, -0.0),
+  ]
+}
+
 pub fn power_with_real_exponent_default_test() {
   complex.power_with_real_exponent(Complex(-1.5, 1.2), 10.0)
   |> should.be_ok
@@ -341,6 +372,13 @@ pub fn nth_root_zero_to_positive_test() {
   complex.nth_root(Complex(0.0, 0.0), 3)
   |> should.be_ok
   |> should.equal([Complex(0.0, 0.0)])
+}
+
+pub fn nth_root_zero_signs_test() {
+  signed_zeros()
+  |> list.each(fn(z) {
+    complex.nth_root(z, 3) |> should.equal(Ok([complex.zero()]))
+  })
 }
 
 pub fn nth_root_first_test() {
@@ -583,6 +621,22 @@ pub fn natural_logarithm_zero_test() {
   |> should.be_error
 }
 
+pub fn logarithm_zero_signs_test() {
+  signed_zeros()
+  |> list.each(fn(z) {
+    complex.natural_logarithm(z) |> should.be_error
+    complex.logarithm_10(z) |> should.be_error
+    complex.logarithm(z, Complex(2.0, 0.0)) |> should.be_error
+    complex.logarithm(Complex(2.0, 0.0), z) |> should.be_error
+  })
+  [0.0, -0.0]
+  |> list.each(fn(imaginary) {
+    // A base of one has a zero logarithm, regardless of the zero's sign.
+    complex.logarithm(Complex(2.0, 0.0), Complex(1.0, imaginary))
+    |> should.be_error
+  })
+}
+
 pub fn natural_logarithm_default_test() {
   // Should be equal to ln(2) / 2 + i * pi / 4 on the principal branch
   complex.natural_logarithm(Complex(1.0, 1.0))
@@ -724,6 +778,18 @@ pub fn logarithm_10_near_unit_test() {
 pub fn square_root_zero_test() {
   complex.square_root(Complex(0.0, 0.0))
   |> should.equal(Complex(0.0, 0.0))
+}
+
+pub fn square_root_zero_signs_test() {
+  signed_zeros()
+  |> list.each(fn(z) { complex.square_root(z) |> should.equal(complex.zero()) })
+  [0.0, -0.0]
+  |> list.each(fn(imaginary) {
+    // The negative real-axis cut always uses the positive imaginary root.
+    let actual = complex.square_root(Complex(-4.0, imaginary))
+    maths.is_close(actual.real, 0.0, 0.0, 0.0) |> should.be_true
+    maths.is_close(actual.imaginary, 2.0, 0.0, 0.0) |> should.be_true
+  })
 }
 
 pub fn square_root_default_test() {
@@ -875,45 +941,48 @@ pub fn inverse_functions_off_cut_quadrants_test() {
 
 pub fn inverse_functions_exact_cut_conventions_test() {
   // Check that results on the cuts agree with the library's logarithmic
-  // definitions, whether or not the target distinguishes 0.0 from -0.0
+  // definitions for both 0.0 and -0.0
   // For these inputs, the parts other than the angles have absolute values
   // ln(2 + sqrt(3)) and ln(3)/2
-  [1.0, -1.0]
-  |> list.each(fn(sign) {
-    complex.asin(Complex(sign *. 2.0, 0.0))
+  [0.0, -0.0]
+  |> list.each(fn(zero) {
+    [1.0, -1.0]
+    |> list.each(fn(sign) {
+      complex.asin(Complex(sign *. 2.0, zero))
+      |> should.be_ok
+      |> assert_components_close(Complex(
+        sign *. maths.pi() /. 2.0,
+        0.0 -. sign *. 1.3169578969248166,
+      ))
+      complex.asinh(Complex(zero, sign *. 2.0))
+      |> should.be_ok
+      |> assert_components_close(Complex(
+        sign *. 1.3169578969248166,
+        sign *. maths.pi() /. 2.0,
+      ))
+      complex.atanh(Complex(sign *. 2.0, zero))
+      |> should.be_ok
+      |> assert_components_close(Complex(
+        sign *. 0.5493061443340549,
+        0.0 -. sign *. maths.pi() /. 2.0,
+      ))
+      complex.atan(Complex(zero, sign *. 2.0))
+      |> should.be_ok
+      |> assert_components_close(Complex(
+        sign *. maths.pi() /. 2.0,
+        sign *. 0.5493061443340549,
+      ))
+    })
+    complex.acos(Complex(2.0, zero))
     |> should.be_ok
-    |> assert_components_close(Complex(
-      sign *. maths.pi() /. 2.0,
-      0.0 -. sign *. 1.3169578969248166,
-    ))
-    complex.asinh(Complex(0.0, sign *. 2.0))
+    |> assert_components_close(Complex(0.0, 1.3169578969248166))
+    complex.acos(Complex(-2.0, zero))
     |> should.be_ok
-    |> assert_components_close(Complex(
-      sign *. 1.3169578969248166,
-      sign *. maths.pi() /. 2.0,
-    ))
-    complex.atanh(Complex(sign *. 2.0, 0.0))
+    |> assert_components_close(Complex(maths.pi(), -1.3169578969248166))
+    complex.acosh(Complex(-2.0, zero))
     |> should.be_ok
-    |> assert_components_close(Complex(
-      sign *. 0.5493061443340549,
-      0.0 -. sign *. maths.pi() /. 2.0,
-    ))
-    complex.atan(Complex(0.0, sign *. 2.0))
-    |> should.be_ok
-    |> assert_components_close(Complex(
-      sign *. maths.pi() /. 2.0,
-      sign *. 0.5493061443340549,
-    ))
+    |> assert_components_close(Complex(1.3169578969248166, maths.pi()))
   })
-  complex.acos(Complex(2.0, 0.0))
-  |> should.be_ok
-  |> assert_components_close(Complex(0.0, 1.3169578969248166))
-  complex.acos(Complex(-2.0, 0.0))
-  |> should.be_ok
-  |> assert_components_close(Complex(maths.pi(), -1.3169578969248166))
-  complex.acosh(Complex(-2.0, 0.0))
-  |> should.be_ok
-  |> assert_components_close(Complex(1.3169578969248166, maths.pi()))
 }
 
 pub fn inverse_functions_round_trip_test() {
@@ -1190,6 +1259,17 @@ pub fn atanh_one_test() {
   |> should.be_error
 }
 
+pub fn inverse_functions_signed_zero_singularities_test() {
+  [0.0, -0.0]
+  |> list.each(fn(zero) {
+    [1.0, -1.0]
+    |> list.each(fn(sign) {
+      complex.atanh(Complex(sign, zero)) |> should.be_error
+      complex.atan(Complex(zero, sign)) |> should.be_error
+    })
+  })
+}
+
 pub fn atanh_default_test() {
   complex.atanh(Complex(0.25, 0.5))
   |> should.be_ok
@@ -1231,6 +1311,16 @@ pub fn compare_imaginary_gt_test() {
   |> should.equal(Gt)
 }
 
+pub fn compare_zero_signs_test() {
+  [#(0.0, -0.0), #(-0.0, 0.0)]
+  |> list.each(fn(pair) {
+    let #(a, b) = pair
+    complex.compare_real(Complex(a, 1.0), Complex(b, 2.0)) |> should.equal(Eq)
+    complex.compare_imaginary(Complex(1.0, a), Complex(2.0, b))
+    |> should.equal(Eq)
+  })
+}
+
 pub fn conjugate_test() {
   complex.conjugate(Complex(42.0, 69.0))
   |> should.equal(Complex(42.0, -69.0))
@@ -1238,6 +1328,11 @@ pub fn conjugate_test() {
 
 pub fn to_string_only_real_test() {
   complex.to_string(Complex(-42.0, 0.0))
+  |> should.equal("-42.0")
+}
+
+pub fn to_string_negative_zero_imaginary_test() {
+  complex.to_string(Complex(-42.0, -0.0))
   |> should.equal("-42.0")
 }
 

@@ -443,11 +443,14 @@ pub fn incomplete_gamma_algorithm_boundary_test() {
 pub fn float_incomplete_gamma_identity_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
-  // The lower incomplete gamma function is zero when x = 0
+  // The lower incomplete gamma function is zero when x = 0, for either sign of zero.
   [0.5, 1.0, 5.0]
   |> list.map(fn(a) {
-    maths.incomplete_gamma(a, 0.0)
-    |> should.equal(Ok(0.0))
+    [0.0, -0.0]
+    |> list.each(fn(zero) {
+      maths.incomplete_gamma(a, zero)
+      |> should.equal(Ok(0.0))
+    })
   })
 
   // For positive integer a, the lower incomplete gamma has a finite-sum form

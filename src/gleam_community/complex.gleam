@@ -429,7 +429,7 @@ pub fn reciprocal(z: Complex) -> Complex {
 /// </details>
 ///
 pub fn power(z: Complex, exponent: Complex) -> Result(Complex, Nil) {
-  case is_zero(z), exponent.imaginary == 0.0, exponent.real >. 0.0 {
+  case is_zero(z), is_zero_float(exponent.imaginary), exponent.real >. 0.0 {
     True, True, True -> Ok(zero())
     True, _, _ -> Error(Nil)
     False, _, _ -> {
@@ -626,7 +626,12 @@ fn multiplicative_identity() -> Complex {
 }
 
 fn is_zero(z: Complex) -> Bool {
-  z.real == 0.0 && z.imaginary == 0.0
+  is_zero_float(z.real) && is_zero_float(z.imaginary)
+}
+
+fn is_zero_float(x: Float) -> Bool {
+  // Both signs of floating-point zero represent zero in these checks.
+  x <=. 0.0 && x >=. 0.0
 }
 
 /// Calculate the sum of the elements in a list:
@@ -1577,7 +1582,8 @@ pub fn acosh(z: Complex) -> Result(Complex, Nil) {
 ///
 pub fn atanh(z: Complex) -> Result(Complex, Nil) {
   let x = float.absolute_value(z.real)
-  case x == 1.0 && z.imaginary == 0.0 {
+  let real_input = is_zero_float(z.imaginary)
+  case x == 1.0 && real_input {
     True -> Error(Nil)
     False -> {
       // The squared modulus ratio is 1 + 4|x| / ((1-|x|)^2 + y^2).
@@ -1590,7 +1596,7 @@ pub fn atanh(z: Complex) -> Result(Complex, Nil) {
         True -> 0.0 -. magnitude
         False -> magnitude
       }
-      let imaginary = case z.imaginary == 0.0, x >. 1.0 {
+      let imaginary = case real_input, x >. 1.0 {
         True, True ->
           case z.real >. 0.0 {
             True -> 0.0 -. maths.pi() /. 2.0
@@ -1637,7 +1643,7 @@ fn logarithm_one_plus(x: Float) -> Float {
 /// </details>
 ///
 pub fn compare_real(a: Complex, b: Complex) -> Order {
-  float.compare(a.real, b.real)
+  compare_float(a.real, b.real)
 }
 
 /// Compare two complex numbers by their imaginary components.
@@ -1662,7 +1668,16 @@ pub fn compare_real(a: Complex, b: Complex) -> Order {
 /// </details>
 ///
 pub fn compare_imaginary(a: Complex, b: Complex) -> Order {
-  float.compare(a.imaginary, b.imaginary)
+  compare_float(a.imaginary, b.imaginary)
+}
+
+fn compare_float(a: Float, b: Float) -> Order {
+  // Numeric comparisons consider 0.0 and -0.0 equal on both targets.
+  case a <. b, a >. b {
+    True, _ -> Lt
+    _, True -> Gt
+    _, _ -> Eq
+  }
 }
 
 /// Return the complex conjugate of \\(z\\):
@@ -1712,7 +1727,7 @@ pub fn conjugate(z: Complex) -> Complex {
 ///
 pub fn to_string(z: Complex) -> String {
   float.to_string(z.real)
-  <> case float.compare(z.imaginary, 0.0) {
+  <> case compare_float(z.imaginary, 0.0) {
     Eq -> ""
     Gt -> " + " <> float.to_string(z.imaginary) <> "i"
     Lt -> " - " <> float.to_string(0.0 -. z.imaginary) <> "i"

@@ -775,6 +775,22 @@ pub fn list_geometric_space_test() {
   |> should.be_error()
 }
 
+pub fn step_range_signed_zero_increment_test() {
+  // Neither sign of zero can advance a range, in either direction.
+  [0.0, -0.0]
+  |> list.each(fn(increment) {
+    [#(0.0, 1.0), #(1.0, 0.0)]
+    |> list.each(fn(bounds) {
+      maths.step_range(bounds.0, bounds.1, increment)
+      |> should.equal([])
+
+      maths.yield_step_range(bounds.0, bounds.1, increment)
+      |> yielder.to_list()
+      |> should.equal([])
+    })
+  })
+}
+
 pub fn list_step_range_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 

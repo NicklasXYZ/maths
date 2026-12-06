@@ -117,6 +117,42 @@ pub fn list_norm_with_weights_test() {
   |> should.equal(Ok(0.0))
 }
 
+pub fn list_norm_signed_zero_test() {
+  // Both signs of zero should be handled as zero values and zero exponents.
+  [0.0, -0.0]
+  |> list.each(fn(zero) {
+    [0.0, -0.0]
+    |> list.each(fn(p) {
+      maths.norm([zero, 2.0, -3.0], p)
+      |> should.equal(Ok(2.0))
+
+      maths.norm_with_weights([#(zero, 1.0), #(2.0, 0.0), #(-3.0, 1.0)], p)
+      |> should.equal(Ok(2.0))
+    })
+
+    maths.norm([zero, 2.0], -1.0)
+    |> should.equal(Ok(0.0))
+
+    maths.norm_with_weights([#(zero, 1.0), #(2.0, 1.0)], -1.0)
+    |> should.equal(Ok(0.0))
+  })
+}
+
+pub fn list_norm_with_signed_zero_weights_test() {
+  // A zero-weighted value should be ignored even when the value is also zero.
+  [0.0, -0.0]
+  |> list.each(fn(weight) {
+    [0.0, -0.0]
+    |> list.each(fn(value) {
+      maths.norm_with_weights([#(value, weight), #(4.0, 1.0)], -1.0)
+      |> should.equal(Ok(4.0))
+    })
+
+    maths.norm_with_weights([#(2.0, weight)], -1.0)
+    |> should.equal(Ok(0.0))
+  })
+}
+
 pub fn list_manhattan_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
@@ -502,6 +538,21 @@ pub fn mean_with_zero_weights_test() {
   |> should.equal(Ok(2.0))
 }
 
+pub fn mean_with_signed_zero_weights_test() {
+  // Both signs of zero mean that the value has no weight in the mean.
+  [0.0, -0.0]
+  |> list.each(fn(weight) {
+    maths.mean_with_weights([#(3.0, weight)])
+    |> should.be_error()
+
+    maths.mean_with_weights([#(3.0, weight), #(4.0, 1.0)])
+    |> should.equal(Ok(4.0))
+
+    maths.mean_with_weights([#(3.0, weight), #(4.0, -1.0)])
+    |> should.be_error()
+  })
+}
+
 pub fn mean_with_weights_cancellation_test() {
   // Check that the middle term is kept when the larger terms cancel.
   // Should be (1e16 + 2 - 1e16) / 4 = 0.5.
@@ -624,6 +675,27 @@ pub fn geometric_mean_test() {
   [1.0, 3.0, 9.0]
   |> maths.geometric_mean()
   |> should.equal(Ok(3.0))
+}
+
+pub fn harmonic_and_geometric_mean_signed_zero_test() {
+  // A zero value makes these means zero, but negative values are still invalid.
+  [maths.harmonic_mean, maths.geometric_mean]
+  |> list.each(fn(mean) {
+    [0.0, -0.0]
+    |> list.each(fn(zero) {
+      [[zero], [zero, 2.0], [2.0, zero]]
+      |> list.each(fn(values) {
+        mean(values)
+        |> should.equal(Ok(0.0))
+      })
+
+      [[zero, -1.0], [-1.0, zero]]
+      |> list.each(fn(values) {
+        mean(values)
+        |> should.be_error()
+      })
+    })
+  })
 }
 
 pub fn median_test() {
@@ -1104,6 +1176,15 @@ pub fn quantile_single_value_test() {
   |> list.each(fn(q) {
     maths.quantile([0.1], q)
     |> should.equal(Ok(0.1))
+  })
+}
+
+pub fn quantile_signed_zero_test() {
+  // Both signs of zero select the first value in the sorted list.
+  [0.0, -0.0]
+  |> list.each(fn(q) {
+    maths.quantile([4.0, 1.0, 3.0, 2.0], q)
+    |> should.equal(Ok(1.0))
   })
 }
 

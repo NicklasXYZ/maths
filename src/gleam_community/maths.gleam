@@ -1956,7 +1956,7 @@ fn do_ceiling(a: Float) -> Float
 ///
 pub fn round_to_multiple(x: Float, multiple: Float) -> Result(Float, Nil) {
   let spacing = float.absolute_value(multiple)
-  case spacing == 0.0 {
+  case spacing <=. 0.0 {
     True -> Error(Nil)
     False -> Ok(round_to_nearest(x /. spacing, 0) *. spacing)
   }
@@ -3210,11 +3210,11 @@ pub fn norm(arr: List(Float), p: Float) -> Result(Float, Nil) {
       case p {
         // Handle the special case when `p` is equal to zero. In this case, we compute a
         // pseudo-norm, which is the number of non-zero values in `arr`.
-        0.0 ->
+        _ if p <=. 0.0 && p >=. 0.0 ->
           Ok(
             list.fold(arr, 0.0, fn(acc, element) {
               case element {
-                0.0 -> acc
+                _ if element <=. 0.0 && element >=. 0.0 -> acc
                 _ -> acc +. 1.0
               }
             }),
@@ -3227,7 +3227,7 @@ pub fn norm(arr: List(Float), p: Float) -> Result(Float, Nil) {
               case element {
                 // Whenever `p` is negative and an element in the list is zero, then we should
                 // return 0.0. Otherwise continue.
-                0.0 -> #(aggregate, True)
+                _ if element <=. 0.0 && element >=. 0.0 -> #(aggregate, True)
                 _ if has_zero -> acc
                 _ -> {
                   // This assertion is safe because the base is positive.
@@ -3319,13 +3319,13 @@ pub fn norm_with_weights(
         True -> Error(Nil)
         False -> {
           case p {
-            0.0 -> {
+            _ if p <=. 0.0 && p >=. 0.0 -> {
               // Handle the special case when `p` is equal to zero. In this case, we compute
               // a pseudo-norm, which is the number of non-zero values in `arr`.
               Ok(
                 list.fold(arr, 0.0, fn(acc, tuple) {
                   case tuple {
-                    #(0.0, _) -> acc
+                    #(value, _) if value <=. 0.0 && value >=. 0.0 -> acc
                     _ -> acc +. 1.0
                   }
                 }),
@@ -3339,8 +3339,11 @@ pub fn norm_with_weights(
                   // Whenever `p` is negative and a positive-weighted element is zero,
                   // return 0.0. Zero weights do not contribute to the aggregate.
                   case tuple {
-                    #(_, 0.0) -> acc
-                    #(0.0, _) -> #(aggregate, True)
+                    #(_, weight) if weight <=. 0.0 -> acc
+                    #(value, _) if value <=. 0.0 && value >=. 0.0 -> #(
+                      aggregate,
+                      True,
+                    )
                     _ if has_zero -> acc
                     _ -> {
                       // This assertion is safe because the base is positive.
@@ -3861,7 +3864,7 @@ pub fn mean_with_weights(arr: List(#(Float, Float))) -> Result(Float, Nil) {
       let #(value, weight) = pair
       case weight {
         weight if weight <. 0.0 -> Error(Nil)
-        0.0 -> Ok(acc)
+        weight if weight <=. 0.0 -> Ok(acc)
         _ -> {
           let #(minimum, maximum) = case has_value {
             True -> #(float.min(minimum, value), float.max(maximum, value))
@@ -3881,7 +3884,7 @@ pub fn mean_with_weights(arr: List(#(Float, Float))) -> Result(Float, Nil) {
         list.fold(arr, zero, fn(acc, pair) {
           case pair.1 {
             // Ignore zero-weighted values when choosing the origin and summing.
-            0.0 -> acc
+            weight if weight <=. 0.0 -> acc
             weight -> compensated_add(acc, { pair.0 -. origin } *. weight)
           }
         })
@@ -3943,7 +3946,7 @@ pub fn harmonic_mean(arr: List(Float)) -> Result(Float, Nil) {
           let #(reciprocal_sum, has_zero, count) = acc
           case a {
             a if a <. 0.0 -> Error(Nil)
-            0.0 -> Ok(#(reciprocal_sum, True, count + 1))
+            a if a <=. 0.0 -> Ok(#(reciprocal_sum, True, count + 1))
             _ if has_zero -> Ok(#(reciprocal_sum, True, count + 1))
             _ -> Ok(#(reciprocal_sum +. 1.0 /. a, False, count + 1))
           }
@@ -4012,7 +4015,7 @@ pub fn geometric_mean(arr: List(Float)) -> Result(Float, Nil) {
           let #(product, has_zero, count) = acc
           case a {
             a if a <. 0.0 -> Error(Nil)
-            0.0 -> Ok(#(product, True, count + 1))
+            a if a <=. 0.0 -> Ok(#(product, True, count + 1))
             _ if has_zero -> Ok(#(product, True, count + 1))
             _ -> Ok(#(product *. a, False, count + 1))
           }
@@ -4519,7 +4522,7 @@ fn quantile_from_sorted(
   case sorted, q {
     [], _ -> Error(Nil)
     [element], _ -> Ok(element)
-    _, 0.0 -> list.first(sorted)
+    _, _ if q <=. 0.0 -> list.first(sorted)
     _, 1.0 -> list.last(sorted)
     _, _ -> {
       // Calculate the rank of the quantile
@@ -6260,7 +6263,7 @@ pub fn incomplete_gamma(a: Float, x: Float) -> Result(Float, Nil) {
     True -> Error(Nil)
     False ->
       case x {
-        0.0 -> Ok(0.0)
+        _ if x <=. 0.0 -> Ok(0.0)
         _ if x <. a +. 1.0 -> incomplete_gamma_lower_series(a, x)
         _ -> incomplete_gamma_lower_from_complement(a, x)
       }

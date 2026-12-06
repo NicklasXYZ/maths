@@ -404,6 +404,10 @@ pub fn round_to_multiple_test() {
 
   maths.round_to_multiple(1.0, 0.0)
   |> should.be_error()
+
+  // A negative zero multiple is still zero and cannot define a spacing
+  maths.round_to_multiple(1.0, -0.0)
+  |> should.be_error()
 }
 
 pub fn rounding_just_below_integer_test() {
@@ -447,9 +451,18 @@ pub fn rounding_tie_modes_test() {
   ]
   |> list.each(fn(test_case) {
     let #(x, nearest, away, up) = test_case
-    maths.round_to_nearest(x, 0) |> should.equal(nearest)
-    maths.round_ties_away(x, 0) |> should.equal(away)
-    maths.round_ties_up(x, 0) |> should.equal(up)
+    // Compare exactly, but allow either sign when the result is zero
+    maths.round_to_nearest(x, 0)
+    |> maths.is_close(nearest, 0.0, 0.0)
+    |> should.be_true()
+
+    maths.round_ties_away(x, 0)
+    |> maths.is_close(away, 0.0, 0.0)
+    |> should.be_true()
+
+    maths.round_ties_up(x, 0)
+    |> maths.is_close(up, 0.0, 0.0)
+    |> should.be_true()
   })
 }
 
