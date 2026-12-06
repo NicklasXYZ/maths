@@ -102,7 +102,7 @@ pub fn atan_test() {
   |> should.be_true()
 }
 
-pub fn math_atan2_test() {
+pub fn atan2_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
   // Check that the function agrees, at some arbitrary input
   // points, with known function values
@@ -248,7 +248,7 @@ pub fn sinh_test() {
   // runtime.
 }
 
-pub fn math_tan_test() {
+pub fn tan_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
   // Check that the function agrees, at some arbitrary input
   // points, with known function values
@@ -312,7 +312,7 @@ pub fn math_tan_test() {
   should.be_true(result)
 }
 
-pub fn math_tanh_test() {
+pub fn tanh_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
   // Check that the function agrees, at some arbitrary input
   // points, with known function values
@@ -491,7 +491,7 @@ pub fn natural_logarithm_one_plus_tiny_test() {
   })
 }
 
-pub fn logarithm_one_plus_exponential_minus_one_test() {
+pub fn natural_logarithm_one_plus_exponential_minus_one_identity_test() {
   // Check that exp(ln(1 + x)) - 1 gives back x, also for very small inputs.
   [
     -0.75,

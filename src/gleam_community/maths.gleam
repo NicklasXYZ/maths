@@ -6580,9 +6580,51 @@ pub fn linear_space(
   steps: Int,
   endpoint: Bool,
 ) -> Result(List(Float), Nil) {
-  case yield_linear_space(start, stop, steps, endpoint) {
-    Error(Nil) -> Error(Nil)
-    Ok(points) -> Ok(yielder.to_list(points))
+  case steps {
+    _ if steps < 0 -> Error(Nil)
+    0 -> Ok([])
+    1 -> Ok([start])
+    _ -> {
+      let interpolate = linear_space_interpolator(start, stop, steps, endpoint)
+      Ok(do_linear_space(interpolate, steps - 1, []))
+    }
+  }
+}
+
+fn linear_space_interpolator(
+  start: Float,
+  stop: Float,
+  steps: Int,
+  endpoint: Bool,
+) -> fn(Int) -> Float {
+  let stop_index = case endpoint {
+    True -> steps - 1
+    False -> steps
+  }
+  let intervals = int.to_float(stop_index)
+  fn(index) {
+    // Compute each point independently to avoid accumulated rounding or stalled
+    // sequences. Pin included endpoints rather than reconstructing them.
+    case index {
+      0 -> start
+      _ if index == stop_index -> stop
+      _ -> start +. { stop -. start } *. { int.to_float(index) /. intervals }
+    }
+  }
+}
+
+fn do_linear_space(
+  interpolate: fn(Int) -> Float,
+  index: Int,
+  accumulator: List(Float),
+) -> List(Float) {
+  case index < 0 {
+    True -> accumulator
+    False ->
+      do_linear_space(interpolate, index - 1, [
+        interpolate(index),
+        ..accumulator
+      ])
   }
 }
 
@@ -6636,23 +6678,8 @@ pub fn yield_linear_space(
     0 -> Ok(yielder.empty())
     1 -> Ok(yielder.single(start))
     _ -> {
-      let intervals = case endpoint {
-        True -> int.to_float(steps - 1)
-        False -> int.to_float(steps)
-      }
-      Ok({
-        use index <- yielder.map(yielder.range(0, steps - 1))
-
-        // Compute each point independently, so rounding cannot accumulate or
-        // stall the sequence. Pin included endpoints rather than reconstructing
-        // them through floating-point arithmetic.
-        case index {
-          0 -> start
-          _ if endpoint && index == steps - 1 -> stop
-          _ ->
-            start +. { stop -. start } *. { int.to_float(index) /. intervals }
-        }
-      })
+      let interpolate = linear_space_interpolator(start, stop, steps, endpoint)
+      Ok(yielder.map(yielder.range(0, steps - 1), interpolate))
     }
   }
 }
@@ -6706,17 +6733,24 @@ pub fn logarithmic_space(
     0 -> Ok([])
     _ if base <=. 0.0 -> Error(Nil)
     _ -> {
-      // This assertion is safe because `steps` is non-negative.
-      let assert Ok(linspace) = linear_space(start, stop, steps, endpoint)
+      let interpolate = linear_space_interpolator(start, stop, steps, endpoint)
+      Ok(do_logarithmic_space(interpolate, steps - 1, base, []))
+    }
+  }
+}
 
-      Ok({
-        use value <- list.map(linspace)
-
-        // This assertion is safe because `base` is positive.
-        let assert Ok(result) = float.power(base, value)
-
-        result
-      })
+fn do_logarithmic_space(
+  interpolate: fn(Int) -> Float,
+  index: Int,
+  base: Float,
+  accumulator: List(Float),
+) -> List(Float) {
+  case index < 0 {
+    True -> accumulator
+    False -> {
+      // This assertion is safe because `base` is positive.
+      let assert Ok(value) = float.power(base, interpolate(index))
+      do_logarithmic_space(interpolate, index - 1, base, [value, ..accumulator])
     }
   }
 }

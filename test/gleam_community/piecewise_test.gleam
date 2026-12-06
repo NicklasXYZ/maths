@@ -4,7 +4,7 @@ import gleam/list
 import gleam_community/maths
 import gleeunit/should
 
-pub fn ceiling_test() {
+pub fn round_up_precision_test() {
   // Round with precision 3 after the decimal point
   maths.round_up(12.0654, 3)
   |> should.equal(12.066)
@@ -34,7 +34,7 @@ pub fn ceiling_test() {
   |> should.equal(1000.0)
 }
 
-pub fn floor_test() {
+pub fn round_down_precision_test() {
   // Round with precision 3 after the decimal point
   maths.round_down(12.0654, 3)
   |> should.equal(12.065)
@@ -64,7 +64,7 @@ pub fn floor_test() {
   |> should.equal(0.0)
 }
 
-pub fn truncate_test() {
+pub fn round_to_zero_precision_test() {
   // Round with precision 3 after the decimal point
   maths.round_to_zero(12.0654, 3)
   |> should.equal(12.065)
@@ -94,7 +94,7 @@ pub fn truncate_test() {
   |> should.equal(0.0)
 }
 
-pub fn math_round_to_nearest_test() {
+pub fn round_to_nearest_test() {
   // Try with positive values
   maths.round_to_nearest(1.5, 0)
   |> should.equal(2.0)
@@ -147,7 +147,7 @@ pub fn math_round_to_nearest_test() {
   |> should.equal(0.0)
 }
 
-pub fn math_round_up_test() {
+pub fn round_up_test() {
   // Try with positive values
   maths.round_up(0.45, 0)
   |> should.equal(1.0)
@@ -187,7 +187,7 @@ pub fn math_round_up_test() {
   |> should.equal(-0.5)
 }
 
-pub fn math_round_down_test() {
+pub fn round_down_test() {
   // Try with positive values
   maths.round_down(0.45, 0)
   |> should.equal(0.0)
@@ -227,7 +227,7 @@ pub fn math_round_down_test() {
   |> should.equal(-0.51)
 }
 
-pub fn math_round_to_zero_test() {
+pub fn round_to_zero_test() {
   // Note: Rounding mode "RoundToZero" is an alias for the truncate function
   // Try with positive values
   maths.round_to_zero(0.5, 0)
@@ -268,7 +268,7 @@ pub fn math_round_to_zero_test() {
   |> should.equal(-0.5)
 }
 
-pub fn math_round_ties_away_test() {
+pub fn round_ties_away_test() {
   // Try with positive values
   maths.round_ties_away(1.4, 0)
   |> should.equal(1.0)
@@ -321,7 +321,7 @@ pub fn math_round_ties_away_test() {
   |> should.equal(0.0)
 }
 
-pub fn math_round_ties_up_test() {
+pub fn round_ties_up_test() {
   // Try with positive values
   maths.round_ties_up(1.4, 0)
   |> should.equal(1.0)
@@ -711,7 +711,7 @@ pub fn int_copy_sign_test() {
   |> should.equal(100)
 }
 
-pub fn minmax_test() {
+pub fn minmax_float_test() {
   maths.minmax(0.75, 0.5, float.compare)
   |> should.equal(#(0.5, 0.75))
 
@@ -725,7 +725,7 @@ pub fn minmax_test() {
   |> should.equal(#(-0.75, 0.5))
 }
 
-pub fn int_minmax_test() {
+pub fn minmax_int_test() {
   maths.minmax(75, 50, int.compare)
   |> should.equal(#(50, 75))
 
@@ -739,7 +739,7 @@ pub fn int_minmax_test() {
   |> should.equal(#(-75, 50))
 }
 
-pub fn list_minimum_test() {
+pub fn list_minimum_float_test() {
   // An empty list returns an error
   []
   |> maths.list_minimum(float.compare)
@@ -751,7 +751,7 @@ pub fn list_minimum_test() {
   |> should.equal(Ok(1.5))
 }
 
-pub fn int_list_minimum_test() {
+pub fn list_minimum_int_test() {
   // An empty list returns an error
   []
   |> maths.list_minimum(int.compare)
@@ -763,7 +763,7 @@ pub fn int_list_minimum_test() {
   |> should.equal(Ok(1))
 }
 
-pub fn list_maximum_test() {
+pub fn list_maximum_float_test() {
   // An empty list returns an error
   []
   |> maths.list_maximum(float.compare)
@@ -775,7 +775,7 @@ pub fn list_maximum_test() {
   |> should.equal(Ok(4.5))
 }
 
-pub fn int_list_maximum_test() {
+pub fn list_maximum_int_test() {
   // An empty list returns an error
   []
   |> maths.list_maximum(int.compare)
@@ -787,7 +787,7 @@ pub fn int_list_maximum_test() {
   |> should.equal(Ok(4))
 }
 
-pub fn list_arg_maximum_test() {
+pub fn arg_maximum_float_test() {
   // An empty list returns an error
   []
   |> maths.arg_maximum(float.compare)
@@ -799,7 +799,7 @@ pub fn list_arg_maximum_test() {
   |> should.equal(Ok([0, 1]))
 }
 
-pub fn int_list_arg_maximum_test() {
+pub fn arg_maximum_int_test() {
   // An empty list returns an error
   []
   |> maths.arg_maximum(int.compare)
@@ -811,7 +811,7 @@ pub fn int_list_arg_maximum_test() {
   |> should.equal(Ok([0, 1]))
 }
 
-pub fn list_arg_minimum_test() {
+pub fn arg_minimum_float_test() {
   // An empty list returns an error
   []
   |> maths.arg_minimum(float.compare)
@@ -823,7 +823,7 @@ pub fn list_arg_minimum_test() {
   |> should.equal(Ok([4]))
 }
 
-pub fn int_list_arg_minimum_test() {
+pub fn arg_minimum_int_test() {
   // An empty list returns an error
   []
   |> maths.arg_minimum(int.compare)
@@ -835,7 +835,7 @@ pub fn int_list_arg_minimum_test() {
   |> should.equal(Ok([4]))
 }
 
-pub fn list_extrema_test() {
+pub fn extrema_float_test() {
   // An empty list returns an error
   []
   |> maths.extrema(float.compare)
@@ -852,7 +852,7 @@ pub fn list_extrema_test() {
   |> should.equal(Ok(#(0.0, 5.0)))
 }
 
-pub fn int_list_extrema_test() {
+pub fn extrema_int_test() {
   // An empty list returns an error
   []
   |> maths.extrema(int.compare)

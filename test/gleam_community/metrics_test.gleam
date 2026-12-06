@@ -37,7 +37,7 @@ fn norm_test_cases() {
   ]
 }
 
-pub fn list_norm_test() {
+pub fn norm_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
   norm_test_cases()
@@ -48,7 +48,7 @@ pub fn list_norm_test() {
   })
 }
 
-pub fn list_norm_with_weights_test() {
+pub fn norm_with_weights_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
   // Check that the weighted version of the norm function aligns with the
@@ -117,7 +117,7 @@ pub fn list_norm_with_weights_test() {
   |> should.equal(Ok(0.0))
 }
 
-pub fn list_norm_signed_zero_test() {
+pub fn norm_signed_zero_test() {
   // Both signs of zero should be handled as zero values and zero exponents.
   [0.0, -0.0]
   |> list.each(fn(zero) {
@@ -138,7 +138,7 @@ pub fn list_norm_signed_zero_test() {
   })
 }
 
-pub fn list_norm_with_signed_zero_weights_test() {
+pub fn norm_with_weights_signed_zero_test() {
   // A zero-weighted value should be ignored even when the value is also zero.
   [0.0, -0.0]
   |> list.each(fn(weight) {
@@ -153,7 +153,7 @@ pub fn list_norm_with_signed_zero_weights_test() {
   })
 }
 
-pub fn list_manhattan_test() {
+pub fn manhattan_distance_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
   maths.manhattan_distance([])
@@ -199,7 +199,7 @@ pub fn list_manhattan_test() {
   |> should.be_error()
 }
 
-pub fn list_minkowski_test() {
+pub fn minkowski_distance_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
   // Test order < 1
@@ -273,7 +273,7 @@ pub fn list_minkowski_test() {
   |> should.be_error()
 }
 
-pub fn list_euclidean_test() {
+pub fn euclidean_distance_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
   // Empty lists returns an error
@@ -377,7 +377,7 @@ pub fn moment_test() {
   |> should.equal(Ok(2.0))
 }
 
-pub fn moments_consistency_test() {
+pub fn moment_consistency_test() {
   // Check that calculating both moments together gives exactly the same
   // skewness and kurtosis as calculating each moment separately.
   statistics_test_cases()
@@ -398,7 +398,7 @@ pub fn moments_consistency_test() {
   })
 }
 
-pub fn moments_translation_test() {
+pub fn skewness_and_kurtosis_translation_test() {
   let values = [0.0, 1.0, 2.0, 7.0]
   let expected_skewness = maths.skewness(values)
   let expected_kurtosis = maths.kurtosis(values)
@@ -436,7 +436,7 @@ pub fn mean_test() {
   |> should.equal(Ok(-2.0))
 }
 
-pub fn compensated_mean_test() {
+pub fn mean_compensated_summation_test() {
   // Check that the small value is kept, regardless of the input order
   // Adding 1e-10 directly to 1e8 loses it, but the mean should be 1e-10 / 3
   // Use zero absolute tolerance so an incorrect result of zero does not pass
@@ -494,7 +494,7 @@ pub fn mean_with_weights_test() {
   |> should.equal(Ok(2.5))
 }
 
-pub fn mean_with_equal_weights_test() {
+pub fn mean_with_weights_equal_test() {
   // Check that equal weights give the same result as the ordinary mean.
   [
     [1.0, 2.0, 3.0],
@@ -513,7 +513,7 @@ pub fn mean_with_equal_weights_test() {
   })
 }
 
-pub fn mean_with_scaled_weights_test() {
+pub fn mean_with_weights_scaled_test() {
   // Check that multiplying all weights by the same positive number does not
   // change the mean. The weights do not need to sum to one.
   [1.0e-50, 0.5, 1.0, 10.0, 1.0e50]
@@ -525,7 +525,7 @@ pub fn mean_with_scaled_weights_test() {
   })
 }
 
-pub fn mean_with_zero_weights_test() {
+pub fn mean_with_weights_zero_test() {
   // Check that zero-weighted values are ignored, including when choosing the
   // point around which to sum. A distant value should not hide the small ones.
   let assert Ok(actual) =
@@ -538,7 +538,7 @@ pub fn mean_with_zero_weights_test() {
   |> should.equal(Ok(2.0))
 }
 
-pub fn mean_with_signed_zero_weights_test() {
+pub fn mean_with_weights_signed_zero_test() {
   // Both signs of zero mean that the value has no weight in the mean.
   [0.0, -0.0]
   |> list.each(fn(weight) {
@@ -584,7 +584,7 @@ pub fn mean_with_weights_translation_test() {
   |> should.equal(Ok(1.0000000000000002))
 }
 
-pub fn mean_with_unequal_weights_test() {
+pub fn mean_with_weights_unequal_test() {
   // Check that a small result is kept when most of the weight is on the
   // smaller value. Both terms contribute 1e-20 to the weighted sum.
   let assert Ok(positive) =
@@ -1418,7 +1418,7 @@ pub fn quartiles_quantile_agreement_test() {
   })
 }
 
-pub fn iqr_test() {
+pub fn interquartile_range_test() {
   // An empty list returns an error
   []
   |> maths.interquartile_range()

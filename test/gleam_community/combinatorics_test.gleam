@@ -5,7 +5,7 @@ import gleam/yielder
 import gleam_community/maths
 import gleeunit/should
 
-pub fn permutation_iteration_order_test() {
+pub fn list_permutation_iteration_order_test() {
   let assert Ok(permutations) = maths.list_permutation([1, 2, 3], 3)
   permutations
   |> yielder.to_list()
@@ -51,7 +51,7 @@ pub fn permutation_iteration_order_test() {
   permutations |> yielder.to_list() |> should.equal([])
 }
 
-pub fn deep_lazy_permutation_test() {
+pub fn list_permutation_deep_lazy_test() {
   // Check that a long permutation does not overflow the JavaScript stack
   // There is only one possible result, so the length is what we are testing
   // 5000 is just a large test input, not a limit on the supported length
@@ -75,7 +75,7 @@ pub fn deep_lazy_permutation_test() {
   |> should.be_true()
 }
 
-pub fn int_factorial_test() {
+pub fn factorial_test() {
   // Invalid input gives an error (factorial of negative number)
   maths.factorial(-1)
   |> should.be_error()
@@ -97,7 +97,7 @@ pub fn int_factorial_test() {
   |> should.equal(Ok(24))
 }
 
-pub fn int_combination_with_repetitions_test() {
+pub fn combination_with_repetitions_test() {
   // Invalid input: k < 0 should return an error
   maths.combination_with_repetitions(1, -1)
   |> should.be_error()
@@ -134,7 +134,7 @@ pub fn int_combination_with_repetitions_test() {
   // precision of the JavaScript `Number` primitive will result in errors
 }
 
-pub fn int_combination_without_repetitions_test() {
+pub fn combination_test() {
   // Valid input: k > n without repetition gives 0 combinations
   maths.combination(2, 3)
   |> should.equal(Ok(0))
@@ -164,7 +164,7 @@ pub fn int_combination_without_repetitions_test() {
   |> should.equal(Ok(3_560_597_348_629_860))
 }
 
-pub fn math_permutation_with_repetitions_test() {
+pub fn permutation_with_repetitions_test() {
   // Invalid input: k < 0 should return an error
   maths.permutation_with_repetitions(1, -1)
   |> should.be_error()
@@ -198,7 +198,7 @@ pub fn math_permutation_with_repetitions_test() {
   |> should.equal(Ok(3_486_784_401))
 }
 
-pub fn math_permutation_without_repetitions_test() {
+pub fn permutation_test() {
   // Invalid input: k < 0 should return an error
   maths.permutation(1, -1)
   |> should.be_error()
@@ -231,7 +231,7 @@ pub fn math_permutation_without_repetitions_test() {
   |> should.equal(Ok(120))
 }
 
-pub fn list_cartesian_product_test() {
+pub fn cartesian_product_test() {
   // An empty list returns an empty list as the Cartesian product
   let xset = set.from_list([])
   let yset = set.from_list([])
@@ -413,7 +413,7 @@ pub fn list_permutation_with_repetitions_test() {
   |> should.equal(3125)
 }
 
-pub fn list_permutation_without_repetitions_test() {
+pub fn list_permutation_test() {
   // Valid input: k > n without repetition gives no permutations
   let assert Ok(permutations) =
     [1, 2]
@@ -660,7 +660,7 @@ pub fn list_combination_with_repetitions_test() {
   |> should.equal(126)
 }
 
-pub fn list_combination_without_repetitions_test() {
+pub fn list_combination_test() {
   // Valid input: k > n without repetition gives no combinations
   let assert Ok(combinations) =
     [1, 2]

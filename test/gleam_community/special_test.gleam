@@ -5,7 +5,7 @@ import gleam/result
 import gleam_community/maths
 import gleeunit/should
 
-pub fn float_beta_function_test() {
+pub fn beta_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
   // Invalid input gives an error
@@ -42,7 +42,7 @@ pub fn float_beta_function_test() {
   |> should.be_true()
 }
 
-pub fn float_beta_function_identity_test() {
+pub fn beta_identity_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
   // The beta function is symmetric
@@ -70,7 +70,7 @@ pub fn float_beta_function_identity_test() {
   |> should.be_true()
 }
 
-pub fn float_error_function_test() {
+pub fn erf_test() {
   let assert Ok(tol) = float.power(10.0, -6.0)
 
   // Valid input returns a result
@@ -100,7 +100,7 @@ pub fn float_error_function_test() {
   |> should.be_true()
 }
 
-pub fn float_complementary_error_function_test() {
+pub fn erfc_test() {
   let assert Ok(tol) = float.power(10.0, -6.0)
 
   maths.erfc(-2.0)
@@ -139,7 +139,7 @@ pub fn float_complementary_error_function_test() {
   |> should.be_true()
 }
 
-pub fn float_error_function_identity_test() {
+pub fn erf_erfc_identity_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
   [0.0, 0.5, 1.0, 2.0, 4.0]
@@ -164,7 +164,7 @@ pub fn float_error_function_identity_test() {
   })
 }
 
-pub fn float_log_gamma_function_test() {
+pub fn log_gamma_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
   // Invalid input gives an error
@@ -216,7 +216,7 @@ pub fn float_log_gamma_function_test() {
   |> should.be_true()
 }
 
-pub fn float_gamma_log_gamma_identity_test() {
+pub fn gamma_log_gamma_identity_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
   [-2.5, -1.5, -0.5, 0.5, 1.5, 5.0, 10.0]
@@ -230,7 +230,7 @@ pub fn float_gamma_log_gamma_identity_test() {
   })
 }
 
-pub fn float_gamma_function_test() {
+pub fn gamma_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
   // Invalid input gives an error
@@ -283,7 +283,7 @@ pub fn float_gamma_function_test() {
   |> should.be_true()
 }
 
-pub fn float_gamma_recurrence_test() {
+pub fn gamma_recurrence_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
   [0.5, 1.5, 3.5, -0.5, -1.5, -2.5]
@@ -344,7 +344,7 @@ pub fn gamma_near_negative_poles_test() {
   })
 }
 
-pub fn float_incomplete_gamma_function_test() {
+pub fn incomplete_gamma_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
   // Invalid input gives an error
@@ -440,7 +440,7 @@ pub fn incomplete_gamma_algorithm_boundary_test() {
   })
 }
 
-pub fn float_incomplete_gamma_identity_test() {
+pub fn incomplete_gamma_identity_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
   // The lower incomplete gamma function is zero when x = 0, for either sign of zero.

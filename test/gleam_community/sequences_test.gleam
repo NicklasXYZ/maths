@@ -48,6 +48,12 @@ pub fn linear_space_indexed_interpolation_test() {
 
   // Check that the endpoint is kept even when start + (stop - start) loses it
   assert_linear_points(-1.0, 1.0e-16, 3, True, [-1.0, -0.5, 1.0e-16])
+  assert_linear_points(0.0, 1.0, 4, True, [
+    0.0,
+    0.3333333333333333,
+    0.6666666666666666,
+    1.0,
+  ])
   assert_linear_points(10.0, 20.0, 5, True, [10.0, 12.5, 15.0, 17.5, 20.0])
   assert_linear_points(20.0, 10.0, 5, True, [20.0, 17.5, 15.0, 12.5, 10.0])
   assert_linear_points(10.0, 20.0, 5, False, [10.0, 12.0, 14.0, 16.0, 18.0])
@@ -214,7 +220,7 @@ pub fn yield_linear_space_test() {
   |> should.be_error()
 }
 
-pub fn list_linear_space_test() {
+pub fn linear_space_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
   // Check that the function agrees, at some arbitrary input
@@ -464,7 +470,34 @@ pub fn yield_logarithmic_space_test() {
   |> should.be_error()
 }
 
-pub fn list_logarithmic_space_test() {
+pub fn logarithmic_space_eager_lazy_agreement_test() {
+  // The eager path builds powers directly, while the lazy path transforms a
+  // linear yielder. Both paths should preserve exactly the same ordered values.
+  [
+    #(-3.0, 3.0, 10.0),
+    #(3.0, -3.0, 10.0),
+    #(0.1, 0.9, 0.5),
+    #(1.0, 1.0000000000000004, 2.0),
+    #(0.0, 0.0, 1.0),
+  ]
+  |> list.each(fn(test_case) {
+    let #(start, stop, base) = test_case
+    [False, True]
+    |> list.each(fn(endpoint) {
+      [0, 1, 2, 3, 7, 32, 257]
+      |> list.each(fn(steps) {
+        let assert Ok(eager) =
+          maths.logarithmic_space(start, stop, steps, endpoint, base)
+        let assert Ok(lazy) =
+          maths.yield_logarithmic_space(start, stop, steps, endpoint, base)
+        eager |> list.length() |> should.equal(steps)
+        eager |> should.equal(yielder.to_list(lazy))
+      })
+    })
+  })
+}
+
+pub fn logarithmic_space_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
   // Check that the function agrees, at some arbitrary input
   // points, with known function values
@@ -676,7 +709,7 @@ pub fn yield_geometric_space_test() {
   |> should.be_error()
 }
 
-pub fn list_geometric_space_test() {
+pub fn geometric_space_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
   // Check that the function agrees, at some arbitrary input
   // points, with known function values
@@ -791,7 +824,7 @@ pub fn step_range_signed_zero_increment_test() {
   })
 }
 
-pub fn list_step_range_test() {
+pub fn step_range_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
   // Positive start, stop, step
@@ -970,7 +1003,7 @@ pub fn yield_symmetric_space_test() {
   |> should.be_error()
 }
 
-pub fn list_symmetric_space_test() {
+pub fn symmetric_space_test() {
   let assert Ok(tolerance) = float.power(10.0, -9.0)
 
   // Check that the function agrees, at some arbitrary input

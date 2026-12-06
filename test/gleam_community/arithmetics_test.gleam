@@ -2,7 +2,7 @@ import gleam/float
 import gleam_community/maths
 import gleeunit/should
 
-pub fn int_gcd_test() {
+pub fn gcd_test() {
   maths.gcd(0, 0)
   |> should.equal(0)
 
@@ -147,7 +147,7 @@ pub fn divisors_test() {
   |> should.be_error()
 }
 
-pub fn list_cumulative_sum_test() {
+pub fn cumulative_sum_test() {
   // An empty list returns an empty list
   []
   |> maths.cumulative_sum()
@@ -163,7 +163,7 @@ pub fn list_cumulative_sum_test() {
   |> should.equal([-2.0, 2.0, 8.0])
 }
 
-pub fn int_list_cumulative_sum_test() {
+pub fn int_cumulative_sum_test() {
   // An empty list returns an empty list
   []
   |> maths.int_cumulative_sum()
@@ -179,7 +179,7 @@ pub fn int_list_cumulative_sum_test() {
   |> should.equal([-2, 2, 8])
 }
 
-pub fn list_cumulative_product_test() {
+pub fn cumulative_product_test() {
   // An empty list returns an empty list
   []
   |> maths.cumulative_product()
@@ -195,7 +195,7 @@ pub fn list_cumulative_product_test() {
   |> should.equal([-2.0, -8.0, -48.0])
 }
 
-pub fn int_list_cumulative_product_test() {
+pub fn int_cumulative_product_test() {
   // An empty list returns an empty list
   []
   |> maths.int_cumulative_product()

@@ -3,7 +3,7 @@ import gleam/list
 import gleam_community/maths
 import gleeunit/should
 
-pub fn float_is_close_test() {
+pub fn is_close_test() {
   let val = 99.0
   let ref_val = 100.0
   // We set `atol` and `rtol` such that the values are equivalent
@@ -17,7 +17,7 @@ pub fn float_is_close_test() {
   |> should.equal(False)
 }
 
-pub fn float_is_close_negative_tolerance_test() {
+pub fn is_close_negative_tolerance_test() {
   maths.is_close(1.0, 1.0, -0.1, 0.0)
   |> should.equal(False)
 
@@ -25,7 +25,7 @@ pub fn float_is_close_negative_tolerance_test() {
   |> should.equal(False)
 }
 
-pub fn float_is_close_signed_zero_test() {
+pub fn is_close_signed_zero_test() {
   // Zero tolerance still accepts both signs of zero, but no non-zero difference.
   [0.0, -0.0]
   |> list.each(fn(x) {
@@ -40,7 +40,7 @@ pub fn float_is_close_signed_zero_test() {
   })
 }
 
-pub fn float_list_all_close_test() {
+pub fn all_close_test() {
   let val = 99.0
   let ref_val = 100.0
   let xarr = list.repeat(val, 42)
@@ -58,7 +58,7 @@ pub fn float_list_all_close_test() {
   |> should.equal([True, False])
 }
 
-pub fn float_list_all_close_negative_tolerance_test() {
+pub fn all_close_negative_tolerance_test() {
   maths.all_close([#(1.0, 1.0), #(2.0, 2.0)], -0.1, 0.0)
   |> should.equal([False, False])
 
@@ -66,7 +66,7 @@ pub fn float_list_all_close_negative_tolerance_test() {
   |> should.equal([False, False])
 }
 
-pub fn float_is_fractional_test() {
+pub fn is_fractional_test() {
   maths.is_fractional(1.5)
   |> should.equal(True)
   maths.is_fractional(0.5)
@@ -81,7 +81,7 @@ pub fn float_is_fractional_test() {
   |> should.equal(False)
 }
 
-pub fn int_is_power_test() {
+pub fn is_power_test() {
   maths.is_power(10, 10)
   |> should.equal(True)
   maths.is_power(11, 10)
@@ -126,7 +126,7 @@ pub fn int_is_power_test() {
   |> should.equal(False)
 }
 
-pub fn int_is_perfect_test() {
+pub fn is_perfect_test() {
   maths.is_perfect(6)
   |> should.equal(True)
   maths.is_perfect(28)
@@ -145,7 +145,7 @@ pub fn int_is_perfect_test() {
   |> should.equal(False)
 }
 
-pub fn int_is_prime_test() {
+pub fn is_prime_test() {
   // Test a negative integer, i.e., not a natural number
   maths.is_prime(-7)
   |> should.equal(False)

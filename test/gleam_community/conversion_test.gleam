@@ -2,7 +2,7 @@ import gleam/float
 import gleam_community/maths
 import gleeunit/should
 
-pub fn to_degree_test() {
+pub fn radians_to_degrees_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
   maths.radians_to_degrees(0.0)
   |> maths.is_close(0.0, 0.0, tol)
@@ -13,7 +13,7 @@ pub fn to_degree_test() {
   |> should.be_true()
 }
 
-pub fn to_radian_test() {
+pub fn degrees_to_radians_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
   maths.degrees_to_radians(0.0)
   |> maths.is_close(0.0, 0.0, tol)
