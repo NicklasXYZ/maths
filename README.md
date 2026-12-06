@@ -89,8 +89,9 @@ gleam add gleam_community_maths
 The library is intended to work with reasonable ranges of numbers. Inputs,
 intermediate calculations, and results should be finite and fit within the
 target's numeric range. On JavaScript, exact integer calculations should stay
-within `±9_007_199_254_740_991`.
+within `±9_007_199_254_740_991` to not cause problems.
 
-Floating-point results may be approximate. Overflow, underflow, non-finite
-values, and extreme-number platform differences are left to the user to handle.
-See the API documentation for function-specific limitations and edge cases.
+Floating-point results may be approximate. Furthermore, overflow, underflow,
+non-finite values, and extreme-number platform differences are left to the
+user to handle. See the API documentation for function-specific limitations and
+edge cases.
