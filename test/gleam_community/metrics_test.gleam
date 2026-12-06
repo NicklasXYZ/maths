@@ -5,6 +5,12 @@ import gleam/set
 import gleam_community/maths
 import gleeunit/should
 
+fn assert_close(actual: Float, expected: Float) {
+  actual
+  |> maths.is_close(expected, 1.0e-12, 0.0)
+  |> should.be_true()
+}
+
 fn norm_test_cases() {
   // Tuples of #(list, norm, expected result)
   [
@@ -109,6 +115,42 @@ pub fn list_norm_with_weights_test() {
   [#(2.0, 0.0), #(4.0, 0.0)]
   |> maths.norm_with_weights(-1.0)
   |> should.equal(Ok(0.0))
+}
+
+pub fn list_norm_signed_zero_test() {
+  // Both signs of zero should be handled as zero values and zero exponents.
+  [0.0, -0.0]
+  |> list.each(fn(zero) {
+    [0.0, -0.0]
+    |> list.each(fn(p) {
+      maths.norm([zero, 2.0, -3.0], p)
+      |> should.equal(Ok(2.0))
+
+      maths.norm_with_weights([#(zero, 1.0), #(2.0, 0.0), #(-3.0, 1.0)], p)
+      |> should.equal(Ok(2.0))
+    })
+
+    maths.norm([zero, 2.0], -1.0)
+    |> should.equal(Ok(0.0))
+
+    maths.norm_with_weights([#(zero, 1.0), #(2.0, 1.0)], -1.0)
+    |> should.equal(Ok(0.0))
+  })
+}
+
+pub fn list_norm_with_signed_zero_weights_test() {
+  // A zero-weighted value should be ignored even when the value is also zero.
+  [0.0, -0.0]
+  |> list.each(fn(weight) {
+    [0.0, -0.0]
+    |> list.each(fn(value) {
+      maths.norm_with_weights([#(value, weight), #(4.0, 1.0)], -1.0)
+      |> should.equal(Ok(4.0))
+    })
+
+    maths.norm_with_weights([#(2.0, weight)], -1.0)
+    |> should.equal(Ok(0.0))
+  })
 }
 
 pub fn list_manhattan_test() {
@@ -280,6 +322,23 @@ pub fn list_euclidean_test() {
   |> should.be_error()
 }
 
+fn statistics_test_cases() -> List(List(Float)) {
+  [
+    [-4.0, -1.0, 0.0, 7.0, 9.0],
+    [1.0, 2.0, 4.0, 8.0],
+    [
+      1_000_000_000_000.0,
+      1_000_000_000_001.0,
+      1_000_000_000_002.0,
+      1_000_000_000_007.0,
+    ],
+    // Try values separated by only one or two representable steps.
+    [1.0, 1.0, 1.0000000000000002, 1.0000000000000004],
+    [-1.0e16, -1.0, 1.0, 1.0e16],
+    [-1.0e-40, 1.0e-40, 2.0e-40, 7.0e-40],
+  ]
+}
+
 pub fn moment_test() {
   // An empty list returns an error
   []
@@ -318,6 +377,44 @@ pub fn moment_test() {
   |> should.equal(Ok(2.0))
 }
 
+pub fn moments_consistency_test() {
+  // Check that calculating both moments together gives exactly the same
+  // skewness and kurtosis as calculating each moment separately.
+  statistics_test_cases()
+  |> list.each(fn(values) {
+    [values, list.reverse(values)]
+    |> list.each(fn(values) {
+      let assert Ok(m2) = maths.moment(values, 2)
+      let assert Ok(m3) = maths.moment(values, 3)
+      let assert Ok(m4) = maths.moment(values, 4)
+      let assert Ok(skewness_denominator) = float.power(m2, 1.5)
+      let assert Ok(kurtosis_denominator) = float.power(m2, 2.0)
+
+      maths.skewness(values)
+      |> should.equal(Ok(m3 /. skewness_denominator))
+      maths.kurtosis(values)
+      |> should.equal(Ok(m4 /. kurtosis_denominator -. 3.0))
+    })
+  })
+}
+
+pub fn moments_translation_test() {
+  let values = [0.0, 1.0, 2.0, 7.0]
+  let expected_skewness = maths.skewness(values)
+  let expected_kurtosis = maths.kurtosis(values)
+
+  // Check that adding a common offset leaves both results unchanged. All
+  // values and their differences can still be represented exactly here.
+  [1_000_000_000_000.0, -1_000_000_000_000.0]
+  |> list.each(fn(offset) {
+    let translated = list.map(values, fn(value) { value +. offset })
+    maths.skewness(translated)
+    |> should.equal(expected_skewness)
+    maths.kurtosis(translated)
+    |> should.equal(expected_kurtosis)
+  })
+}
+
 pub fn mean_test() {
   // An empty list returns an error
   []
@@ -337,6 +434,181 @@ pub fn mean_test() {
   [-1.0, -2.0, -3.0]
   |> maths.mean()
   |> should.equal(Ok(-2.0))
+}
+
+pub fn compensated_mean_test() {
+  // Check that the small value is kept, regardless of the input order
+  // Adding 1e-10 directly to 1e8 loses it, but the mean should be 1e-10 / 3
+  // Use zero absolute tolerance so an incorrect result of zero does not pass
+  [
+    [100_000_000.0, 0.0000000001, -100_000_000.0],
+    [100_000_000.0, -100_000_000.0, 0.0000000001],
+    [0.0000000001, 100_000_000.0, -100_000_000.0],
+    [0.0000000001, -100_000_000.0, 100_000_000.0],
+    [-100_000_000.0, 100_000_000.0, 0.0000000001],
+    [-100_000_000.0, 0.0000000001, 100_000_000.0],
+  ]
+  |> list.each(fn(values) {
+    let assert Ok(actual) = maths.mean(values)
+    actual
+    |> maths.is_close(0.0000000001 /. 3.0, 0.00000000000001, 0.0)
+    |> should.be_true()
+  })
+
+  maths.mean([0.1, 0.1, 0.1]) |> should.equal(Ok(0.1))
+
+  // Try with values that are not evenly spread around zero
+  // The last value is the next float above 50_000_000, so the sum is 2^-27
+  // The mean should be 2^-27 / 3, not 1e-8 / 3 as the decimal suggests
+  let assert Ok(actual) =
+    maths.mean([-100_000_000.0, 50_000_000.0, 50_000_000.00000001])
+  actual
+  |> maths.is_close(0.000000002483526865641276, 0.00000000000001, 0.0)
+  |> should.be_true()
+}
+
+pub fn mean_with_weights_test() {
+  maths.mean_with_weights([])
+  |> should.be_error()
+
+  [#(1.0, 0.0), #(2.0, 0.0)]
+  |> maths.mean_with_weights()
+  |> should.be_error()
+
+  [#(1.0, -1.0), #(2.0, 2.0)]
+  |> maths.mean_with_weights()
+  |> should.be_error()
+
+  // Check that a negative weight is rejected even after zero-weighted values.
+  [#(1.0, 0.0), #(2.0, -1.0)]
+  |> maths.mean_with_weights()
+  |> should.be_error()
+
+  [#(3.0, 2.0)]
+  |> maths.mean_with_weights()
+  |> should.equal(Ok(3.0))
+
+  // Should be (1 * 1 + 3 * 3) / (1 + 3) = 2.5.
+  [#(1.0, 1.0), #(3.0, 3.0)]
+  |> maths.mean_with_weights()
+  |> should.equal(Ok(2.5))
+}
+
+pub fn mean_with_equal_weights_test() {
+  // Check that equal weights give the same result as the ordinary mean.
+  [
+    [1.0, 2.0, 3.0],
+    [-1.0, -2.0, -3.0],
+    [-3.0, 1.0, 2.0],
+    [1.0e-100, 2.0e-100, 3.0e-100],
+    [1.0e16, 1.0, -1.0e16],
+  ]
+  |> list.each(fn(values) {
+    let assert Ok(expected) = maths.mean(values)
+    let assert Ok(actual) =
+      values
+      |> list.map(fn(value) { #(value, 1.0) })
+      |> maths.mean_with_weights()
+    assert_close(actual, expected)
+  })
+}
+
+pub fn mean_with_scaled_weights_test() {
+  // Check that multiplying all weights by the same positive number does not
+  // change the mean. The weights do not need to sum to one.
+  [1.0e-50, 0.5, 1.0, 10.0, 1.0e50]
+  |> list.each(fn(scale) {
+    let assert Ok(actual) =
+      [#(1.0, scale), #(3.0, 3.0 *. scale)]
+      |> maths.mean_with_weights()
+    assert_close(actual, 2.5)
+  })
+}
+
+pub fn mean_with_zero_weights_test() {
+  // Check that zero-weighted values are ignored, including when choosing the
+  // point around which to sum. A distant value should not hide the small ones.
+  let assert Ok(actual) =
+    [#(1.0e100, 0.0), #(1.0e-20, 1.0), #(2.0e-20, 1.0)]
+    |> maths.mean_with_weights()
+  assert_close(actual, 1.5e-20)
+
+  [#(2.0, 1.0), #(-1.0e100, 0.0)]
+  |> maths.mean_with_weights()
+  |> should.equal(Ok(2.0))
+}
+
+pub fn mean_with_signed_zero_weights_test() {
+  // Both signs of zero mean that the value has no weight in the mean.
+  [0.0, -0.0]
+  |> list.each(fn(weight) {
+    maths.mean_with_weights([#(3.0, weight)])
+    |> should.be_error()
+
+    maths.mean_with_weights([#(3.0, weight), #(4.0, 1.0)])
+    |> should.equal(Ok(4.0))
+
+    maths.mean_with_weights([#(3.0, weight), #(4.0, -1.0)])
+    |> should.be_error()
+  })
+}
+
+pub fn mean_with_weights_cancellation_test() {
+  // Check that the middle term is kept when the larger terms cancel.
+  // Should be (1e16 + 2 - 1e16) / 4 = 0.5.
+  [#(1.0e16, 1.0), #(1.0, 2.0), #(-1.0e16, 1.0)]
+  |> maths.mean_with_weights()
+  |> should.equal(Ok(0.5))
+
+  // Try with both small values and small weights. Their products still fit
+  // within the supported numeric range.
+  let assert Ok(actual) =
+    [#(1.0e-200, 1.0e-100), #(3.0e-200, 3.0e-100)]
+    |> maths.mean_with_weights()
+  assert_close(actual, 2.5e-200)
+}
+
+pub fn mean_with_weights_translation_test() {
+  // Check that a common offset does not hide the differences between values.
+  [
+    #(1_000_000_000_000.0, 1.0),
+    #(1_000_000_000_001.0, 2.0),
+    #(1_000_000_000_003.0, 1.0),
+  ]
+  |> maths.mean_with_weights()
+  |> should.equal(Ok(1_000_000_000_001.25))
+
+  // These are adjacent floats. The weighted mean rounds to the second one.
+  [#(1.0, 1.0), #(1.0000000000000002, 3.0)]
+  |> maths.mean_with_weights()
+  |> should.equal(Ok(1.0000000000000002))
+}
+
+pub fn mean_with_unequal_weights_test() {
+  // Check that a small result is kept when most of the weight is on the
+  // smaller value. Both terms contribute 1e-20 to the weighted sum.
+  let assert Ok(positive) =
+    [#(1.0e-20, 1.0), #(1.0, 1.0e-20)]
+    |> maths.mean_with_weights()
+  assert_close(positive, 2.0e-20)
+
+  // Try with negative values as well, including the opposite list ordering.
+  let assert Ok(negative) =
+    [#(-1.0, 1.0e-20), #(-1.0e-20, 1.0)]
+    |> maths.mean_with_weights()
+  assert_close(negative, -2.0e-20)
+
+  // Try with a small contribution from the more distant value as well.
+  // Should be approximately 1e-8 + 1e8 * 1e-20 = 1.0001e-8.
+  let assert Ok(positive) =
+    [#(1.0e-8, 1.0), #(1.0e8, 1.0e-20)]
+    |> maths.mean_with_weights()
+  assert_close(positive, 1.0001e-8)
+
+  let assert Ok(negative) =
+    [#(-1.0e-8, 1.0), #(-1.0e8, 1.0e-20)]
+    |> maths.mean_with_weights()
+  assert_close(negative, -1.0001e-8)
 }
 
 pub fn harmonic_mean_test() {
@@ -405,6 +677,27 @@ pub fn geometric_mean_test() {
   |> should.equal(Ok(3.0))
 }
 
+pub fn harmonic_and_geometric_mean_signed_zero_test() {
+  // A zero value makes these means zero, but negative values are still invalid.
+  [maths.harmonic_mean, maths.geometric_mean]
+  |> list.each(fn(mean) {
+    [0.0, -0.0]
+    |> list.each(fn(zero) {
+      [[zero], [zero, 2.0], [2.0, zero]]
+      |> list.each(fn(values) {
+        mean(values)
+        |> should.equal(Ok(0.0))
+      })
+
+      [[zero, -1.0], [-1.0, zero]]
+      |> list.each(fn(values) {
+        mean(values)
+        |> should.be_error()
+      })
+    })
+  })
+}
+
 pub fn median_test() {
   // An empty list returns an error
   []
@@ -471,6 +764,21 @@ pub fn variance_test() {
   maths.variance([5.0, 5.0, 5.0], 1) |> should.equal(Ok(0.0))
   maths.variance([5.0, 5.0, 5.0], 2) |> should.equal(Ok(0.0))
 
+  // Try a constant list with decimal values: variance should still be zero
+  maths.variance([0.1, 0.1, 0.1], 0)
+  |> should.equal(Ok(0.0))
+
+  // Check that adding 1e12 to [1, 2, 3] does not change the sample variance
+  // Should still be equal to 1, even though the values are now close together
+  // compared to their mean
+  let assert Ok(offset_variance) =
+    maths.variance(
+      [1_000_000_000_001.0, 1_000_000_000_002.0, 1_000_000_000_003.0],
+      1,
+    )
+  offset_variance
+  |> maths.is_close(1.0, 0.0, tol)
+  |> should.be_true()
   // Single element, ddof 0: population variance should be 0
   maths.variance([42.0], 0) |> should.equal(Ok(0.0))
   // Single element, ddof 1: population variance should be undefined
@@ -486,6 +794,49 @@ pub fn variance_test() {
   // Test if we actually get an error when: ddof > n 
   // (denominator is negative, which is invalid)
   maths.variance([1.0, 2.0, 3.0], 4) |> should.be_error()
+}
+
+pub fn variance_domain_test() {
+  // Check that all three functions reject invalid degrees of freedom.
+  [#([], 0), #([1.0], -1), #([1.0], 1), #([1.0, 2.0], 3)]
+  |> list.each(fn(test_case) {
+    let #(values, ddof) = test_case
+    maths.variance(values, ddof) |> should.be_error()
+    maths.standard_deviation(values, ddof) |> should.be_error()
+    maths.zscore(values, ddof) |> should.be_error()
+  })
+
+  // A constant sample has valid zero variance and standard deviation, but
+  // z-scores are undefined because they would involve division by zero.
+  [#([0.1], 0), #([0.1, 0.1, 0.1], 0), #([0.1, 0.1, 0.1], 2)]
+  |> list.each(fn(test_case) {
+    let #(values, ddof) = test_case
+    maths.variance(values, ddof) |> should.equal(Ok(0.0))
+    maths.standard_deviation(values, ddof) |> should.equal(Ok(0.0))
+    maths.zscore(values, ddof) |> should.be_error()
+  })
+}
+
+pub fn variance_consistency_test() {
+  statistics_test_cases()
+  |> list.each(fn(values) {
+    [0, 1, list.length(values) - 1]
+    |> list.each(fn(ddof) {
+      let assert Ok(variance) = maths.variance(values, ddof)
+      let assert Ok(expected_stdev) = float.square_root(variance)
+      maths.standard_deviation(values, ddof)
+      |> should.equal(Ok(expected_stdev))
+
+      // Check that z-scores retain every observation and have unit variance
+      // when the same degrees of freedom are used.
+      let assert Ok(scores) = maths.zscore(values, ddof)
+      list.length(scores) |> should.equal(list.length(values))
+      let assert Ok(score_variance) = maths.variance(scores, ddof)
+      score_variance
+      |> maths.is_close(1.0, 1.0e-12, 0.0)
+      |> should.be_true()
+    })
+  })
 }
 
 pub fn standard_deviation_test() {
@@ -535,6 +886,76 @@ pub fn standard_deviation_test() {
   // Test if we actually get an error when: ddof > n 
   // (denominator is negative, which is invalid)
   maths.standard_deviation([1.0, 2.0, 3.0], 4) |> should.be_error()
+}
+
+pub fn adjacent_float_statistics_test() {
+  // Try with 1 and the next float above it, which is 1 + 2^-52
+  // The mean is halfway between them and cannot be represented exactly
+  // The population variance should still be (spacing / 2)^2
+  // Use zero absolute tolerance so an incorrect result of zero does not pass
+  let low = 1.0
+  let high = 1.0000000000000002
+  let spacing = high -. low
+  let half_spacing = spacing /. 2.0
+  let expected_variance = spacing *. spacing /. 4.0
+  [[low, high], [high, low]]
+  |> list.each(fn(values) {
+    let assert Ok(population_variance) = maths.variance(values, 0)
+    population_variance
+    |> maths.is_close(expected_variance, 0.00000000000001, 0.0)
+    |> should.be_true()
+
+    population_variance |> should.equal(half_spacing *. half_spacing)
+
+    let assert Ok(sample_variance) = maths.variance(values, 1)
+    sample_variance
+    |> maths.is_close(2.0 *. expected_variance, 0.00000000000001, 0.0)
+    |> should.be_true()
+
+    let assert Ok(stdev) = maths.standard_deviation(values, 0)
+    stdev
+    |> maths.is_close(spacing /. 2.0, 0.00000000000001, 0.0)
+    |> should.be_true()
+
+    stdev |> should.equal(half_spacing)
+
+    let assert Ok(second_moment) = maths.moment(values, 2)
+    second_moment
+    |> maths.is_close(expected_variance, 0.00000000000001, 0.0)
+    |> should.be_true()
+    maths.moment(values, 3) |> should.equal(Ok(0.0))
+  })
+
+  // Using only the rounded mean would give z-scores of [0, 2]
+  maths.zscore([low, high], 0) |> should.equal(Ok([-1.0, 1.0]))
+  maths.zscore([high, low], 0) |> should.equal(Ok([1.0, -1.0]))
+
+  // Should give the same results as [0, 0, 1] and [0, 0, 0, 1]
+  // Population skewness = 1/sqrt(2), excess kurtosis = -2/3
+  let assert Ok(skewness) = maths.skewness([low, low, high])
+  skewness
+  |> maths.is_close(0.7071067811865475, 0.00000000000001, 0.0)
+  |> should.be_true()
+  let assert Ok(kurtosis) = maths.kurtosis([low, low, low, high])
+  kurtosis
+  |> maths.is_close(-0.6666666666666666, 0.00000000000001, 0.0)
+  |> should.be_true()
+}
+
+pub fn constant_decimal_statistics_test() {
+  // Try constant lists with decimals that cannot be represented exactly
+  // The variance should still be zero since all values in each list are equal
+  [[0.1, 0.1, 0.1], [0.1, 0.1, 0.1, 0.1, 0.1, 0.1], [-0.3, -0.3, -0.3, -0.3]]
+  |> list.each(fn(values) {
+    maths.moment(values, 2) |> should.equal(Ok(0.0))
+    maths.moment(values, 3) |> should.equal(Ok(0.0))
+    maths.moment(values, 4) |> should.equal(Ok(0.0))
+    maths.variance(values, 0) |> should.equal(Ok(0.0))
+    maths.standard_deviation(values, 1) |> should.equal(Ok(0.0))
+    maths.skewness(values) |> should.be_error()
+    maths.kurtosis(values) |> should.be_error()
+    maths.zscore(values, 0) |> should.be_error()
+  })
 }
 
 pub fn kurtosis_test() {
@@ -735,6 +1156,139 @@ pub fn percentile_test() {
   |> should.equal(Ok(50.0))
 }
 
+pub fn quantile_invalid_input_test() {
+  maths.quantile([], 0.5)
+  |> should.be_error()
+
+  // Check that invalid quantiles also return an error for a list with one value
+  [[], [1.0], [1.0, 2.0, 3.0]]
+  |> list.each(fn(values) {
+    maths.quantile(values, -0.01)
+    |> should.be_error()
+
+    maths.quantile(values, 1.01)
+    |> should.be_error()
+  })
+}
+
+pub fn quantile_single_value_test() {
+  [0.0, 0.025, 0.5, 0.975, 1.0]
+  |> list.each(fn(q) {
+    maths.quantile([0.1], q)
+    |> should.equal(Ok(0.1))
+  })
+}
+
+pub fn quantile_signed_zero_test() {
+  // Both signs of zero select the first value in the sorted list.
+  [0.0, -0.0]
+  |> list.each(fn(q) {
+    maths.quantile([4.0, 1.0, 3.0, 2.0], q)
+    |> should.equal(Ok(1.0))
+  })
+}
+
+pub fn quantile_interpolation_test() {
+  // The zero-based rank is 4 * 0.975 = 3.9, so the result should be
+  // 30 + (40 - 30) * 0.9 = 39 (the 97.5th percentile)
+  maths.quantile([0.0, 10.0, 20.0, 30.0, 40.0], 0.975)
+  |> should.equal(Ok(39.0))
+
+  // Check that the input is sorted before finding the quantile
+  let values = [5.0, 1.0, 4.0, 2.0, 3.0]
+  [#(0.0, 1.0), #(0.25, 2.0), #(0.5, 3.0), #(0.75, 4.0), #(1.0, 5.0)]
+  |> list.each(fn(test_case) {
+    let #(q, expected) = test_case
+    maths.quantile(values, q)
+    |> should.equal(Ok(expected))
+  })
+
+  maths.quantile([4.0, 1.0, 3.0, 2.0], 0.5)
+  |> should.equal(Ok(2.5))
+}
+
+pub fn quantile_percentile_agreement_test() {
+  // Check that whole-number percentiles use the same interpolation
+  let values = [0.1, -3.0, 6.25, 1.0, -0.5, 12.0]
+  int.range(0, 101, [], list.prepend)
+  |> list.each(fn(n) {
+    maths.quantile(values, int.to_float(n) /. 100.0)
+    |> should.equal(maths.percentile(values, n))
+  })
+}
+
+pub fn quantile_constant_values_test() {
+  // Check that interpolation does not change equal values, including decimals
+  [0.1, -0.1, 0.3]
+  |> list.each(fn(value) {
+    [0.0, 0.025, 0.3, 0.5, 0.975, 1.0]
+    |> list.each(fn(q) {
+      maths.quantile([value, value, value, value], q)
+      |> should.equal(Ok(value))
+    })
+  })
+}
+
+pub fn quantile_close_values_test() {
+  // Check that a large common offset does not lose the small difference
+  maths.quantile([1_000_000_000_000.0, 1_000_000_000_001.0], 0.25)
+  |> should.equal(Ok(1_000_000_000_000.25))
+
+  // These are adjacent floating-point values. The quarter and three-quarter
+  // points should round to the lower and upper values, respectively
+  let lower = 1.0
+  let upper = 1.0000000000000002
+  [#(0.0, lower), #(0.25, lower), #(0.75, upper), #(1.0, upper)]
+  |> list.each(fn(test_case) {
+    let #(q, expected) = test_case
+    maths.quantile([upper, lower], q)
+    |> should.equal(Ok(expected))
+  })
+}
+
+pub fn quantile_near_endpoint_test() {
+  // These quantiles are 1 - 2^-53 and 2^-53. Check that calculating close to
+  // either endpoint does not lose a small, non-zero result. The expected values
+  // were calculated from the exact Float inputs using 90-digit Decimal arithmetic
+  let assert Ok(near_upper) =
+    maths.quantile([-100_000_000.0, 1.0e-8], 0.9999999999999999)
+  maths.is_close(near_upper, -1.1022302462515662e-9, 2.0e-15, 0.0)
+  |> should.be_true()
+
+  let assert Ok(near_lower) =
+    maths.quantile([-1.0e-8, 100_000_000.0], 1.1102230246251565e-16)
+  maths.is_close(near_lower, 1.1022302462515662e-9, 2.0e-15, 0.0)
+  |> should.be_true()
+}
+
+pub fn quantile_midpoint_across_zero_test() {
+  // The next float above 1 is 1 + 2^-52. Its midpoint with -1 is 2^-53.
+  // Subtracting the endpoints first can lose this small remainder.
+  let high = 1.0000000000000002
+  let midpoint = 1.1102230246251565e-16
+  [#([-1.0, high], midpoint), #([0.0 -. high, 1.0], 0.0 -. midpoint)]
+  |> list.each(fn(test_case) {
+    let #(values, expected) = test_case
+    [values, list.reverse(values)]
+    |> list.each(fn(values) {
+      maths.quantile(values, 0.5)
+      |> should.equal(Ok(expected))
+      maths.percentile(values, 50)
+      |> should.equal(Ok(expected))
+      maths.median(values)
+      |> should.equal(Ok(expected))
+      let assert Ok(#(_, q2, _)) = maths.quartiles(values)
+      q2 |> should.equal(expected)
+    })
+  })
+
+  // A midpoint can also fall at the first or third quartile, not only the median
+  maths.quantile([-1.0, high, 3.0], 0.25)
+  |> should.equal(Ok(midpoint))
+  maths.quantile([-3.0, 0.0 -. high, 1.0], 0.75)
+  |> should.equal(Ok(0.0 -. midpoint))
+}
+
 pub fn zscore_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
 
@@ -760,10 +1314,12 @@ pub fn zscore_test() {
   |> should.equal(Ok([-1.0, 0.0, 1.0]))
 
   // Degrees of freedom = 0 (population standard deviation)
+  // Mean = 2, variance = 2/3, so the scores are [-sqrt(3/2), 0, sqrt(3/2)]
   let assert Ok(zscores) =
     [1.0, 2.0, 3.0]
     |> maths.zscore(0)
 
+  zscores |> list.length() |> should.equal(3)
   maths.all_close(
     list.zip(zscores, [-1.224744871391589, 0.0, 1.224744871391589]),
     0.0,
@@ -836,6 +1392,32 @@ pub fn quartiles_test() {
   |> should.equal(Ok(#(q1, q2, q3)))
 }
 
+pub fn quartiles_quantile_agreement_test() {
+  maths.quartiles([]) |> should.be_error()
+  maths.interquartile_range([]) |> should.be_error()
+
+  // Check that sharing the sorted input gives the same values as separate calls
+  [
+    [0.1],
+    [0.1, 0.1, 0.1, 0.1],
+    [5.0, -3.0, 0.1, 6.25, 0.1, 12.0],
+    [-1.0, 1.0000000000000002, 3.0],
+    [-3.0, -1.0000000000000002, 1.0],
+    [1.0000000000000002, 1.0],
+    [1_000_000_000_003.0, 1_000_000_000_000.0, 1_000_000_000_001.0],
+  ]
+  |> list.each(fn(values) {
+    let assert Ok(q1) = maths.quantile(values, 0.25)
+    let assert Ok(q2) = maths.quantile(values, 0.5)
+    let assert Ok(q3) = maths.quantile(values, 0.75)
+    maths.quartiles(values) |> should.equal(Ok(#(q1, q2, q3)))
+    maths.interquartile_range(values) |> should.equal(Ok(q3 -. q1))
+    maths.quartiles(list.reverse(values)) |> should.equal(Ok(#(q1, q2, q3)))
+    maths.interquartile_range(list.reverse(values))
+    |> should.equal(Ok(q3 -. q1))
+  })
+}
+
 pub fn iqr_test() {
   // An empty list returns an error
   []
@@ -884,6 +1466,104 @@ pub fn iqr_test() {
   |> should.equal(Ok(0.0))
 }
 
+pub fn covariance_domain_test() {
+  maths.covariance([], 0)
+  |> should.be_error()
+
+  maths.covariance([#(1.0, 2.0), #(3.0, 4.0)], -1)
+  |> should.be_error()
+
+  maths.covariance([#(1.0, 2.0), #(3.0, 4.0)], 2)
+  |> should.be_error()
+
+  maths.covariance([#(1.0, 2.0), #(3.0, 4.0)], 3)
+  |> should.be_error()
+
+  maths.covariance([#(1.0, 2.0)], 1)
+  |> should.be_error()
+
+  maths.covariance([#(1.0, 2.0)], 0)
+  |> should.equal(Ok(0.0))
+}
+
+pub fn covariance_test() {
+  let pairs = [#(1.0, 2.0), #(2.0, 4.0), #(3.0, 6.0)]
+
+  // Check sample and population covariance. The sum of products of the
+  // deviations is 4, divided by n - 1 = 2 or n = 3, respectively.
+  maths.covariance(pairs, 1)
+  |> should.equal(Ok(2.0))
+
+  let assert Ok(population) = maths.covariance(pairs, 0)
+  assert_close(population, 4.0 /. 3.0)
+
+  // Try with a negative relationship between the two samples.
+  [#(1.0, 6.0), #(2.0, 4.0), #(3.0, 2.0)]
+  |> maths.covariance(1)
+  |> should.equal(Ok(-2.0))
+
+  // Check that a constant sample gives zero covariance, unlike correlation.
+  [#(2.0, 1.0), #(2.0, 3.0), #(2.0, 4.0)]
+  |> maths.covariance(1)
+  |> should.equal(Ok(0.0))
+
+  [#(1.0, 2.0), #(3.0, 2.0), #(4.0, 2.0)]
+  |> maths.covariance(0)
+  |> should.equal(Ok(0.0))
+}
+
+pub fn covariance_self_test() {
+  // Check that the covariance of a sample with itself equals its variance.
+  [
+    [1.0, 2.0, 3.0],
+    [1.0e-100, 2.0e-100, 3.0e-100],
+    [1_000_000_000_000.0, 1_000_000_000_001.0, 1_000_000_000_003.0],
+    [1.0, 1.0000000000000002],
+  ]
+  |> list.each(fn(values) {
+    [0, 1]
+    |> list.each(fn(ddof) {
+      let assert Ok(expected) = maths.variance(values, ddof)
+      let assert Ok(actual) =
+        values
+        |> list.map(fn(value) { #(value, value) })
+        |> maths.covariance(ddof)
+      assert_close(actual, expected)
+    })
+  })
+}
+
+pub fn covariance_symmetry_and_translation_test() {
+  let pairs = [#(1.0, 4.0), #(2.0, 2.0), #(4.0, 1.0)]
+  let assert Ok(expected) = maths.covariance(pairs, 1)
+
+  // Check that swapping the samples or adding a separate common offset to
+  // each sample does not change the result.
+  let assert Ok(swapped) =
+    pairs
+    |> list.map(fn(pair) { #(pair.1, pair.0) })
+    |> maths.covariance(1)
+  assert_close(swapped, expected)
+
+  let assert Ok(translated) =
+    pairs
+    |> list.map(fn(pair) { #(pair.0 +. 1000.0, pair.1 -. 2000.0) })
+    |> maths.covariance(1)
+  assert_close(translated, expected)
+}
+
+pub fn covariance_adjacent_floats_test() {
+  // Each sample contains adjacent floats, separated by 2^-52 and 2^-51.
+  // Sample covariance should be their product / 2 = 2^-104. Computing rounded
+  // means first would lose the midpoints and give twice the expected result.
+  let pairs = [#(1.0, 2.0), #(1.0000000000000002, 2.0000000000000004)]
+  let assert Ok(sample) = maths.covariance(pairs, 1)
+  assert_close(sample, 4.930380657631324e-32)
+
+  let assert Ok(population) = maths.covariance(pairs, 0)
+  assert_close(population, 2.465190328815662e-32)
+}
+
 pub fn correlation_test() {
   // An empty list returns an error
   maths.correlation([])
@@ -895,6 +1575,9 @@ pub fn correlation_test() {
 
   // Constant inputs have zero variance, so correlation is undefined
   maths.correlation([#(1.0, 1.0), #(2.0, 1.0), #(3.0, 1.0)])
+  |> should.be_error()
+  // Try a constant list with decimal values: correlation is still undefined
+  maths.correlation([#(1.0, 0.1), #(2.0, 0.1), #(3.0, 0.1)])
   |> should.be_error()
 
   // Perfect positive correlation
@@ -925,6 +1608,47 @@ pub fn correlation_test() {
   list.zip(xarr, yarr)
   |> maths.correlation()
   |> should.equal(Ok(0.0))
+}
+
+pub fn correlation_adjacent_floats_test() {
+  // Try with 1 and the next float above it
+  // Two distinct pairs should have correlation +/-1, even when the values
+  // are this close together
+  let low = 1.0
+  let high = 1.0000000000000002
+  [
+    #([#(0.0, low), #(1.0, high)], 1.0),
+    #([#(low, 0.0), #(high, 1.0)], 1.0),
+    #([#(1.0, high), #(0.0, low)], 1.0),
+    #([#(0.0, high), #(1.0, low)], -1.0),
+    #([#(high, 0.0), #(low, 1.0)], -1.0),
+    #([#(1.0, low), #(0.0, high)], -1.0),
+  ]
+  |> list.each(fn(test_case) {
+    maths.correlation(test_case.0) |> should.equal(Ok(test_case.1))
+  })
+}
+
+pub fn correlation_symmetry_and_translation_test() {
+  // Correlation for x = [1, 2, 3] and y = [2, 4, 8] is sqrt(27/28)
+  // Check that reversing the order, swapping x and y, or adding offsets of
+  // 1e8 does not change the result (large offsets can cause rounding errors)
+  let expected = 0.9819805060619657
+  let pairs = [#(1.0, 2.0), #(2.0, 4.0), #(3.0, 8.0)]
+  [
+    pairs,
+    list.reverse(pairs),
+    list.map(pairs, fn(pair) { #(pair.1, pair.0) }),
+    list.map(pairs, fn(pair) {
+      #(pair.0 +. 100_000_000.0, pair.1 -. 100_000_000.0)
+    }),
+  ]
+  |> list.each(fn(values) {
+    let assert Ok(actual) = maths.correlation(values)
+    actual
+    |> maths.is_close(expected, 0.00000000000001, 0.0)
+    |> should.be_true()
+  })
 }
 
 pub fn jaccard_index_test() {

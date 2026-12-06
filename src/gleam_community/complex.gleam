@@ -16,6 +16,12 @@
 //// </script>
 //// <style>
 ////   .katex { font-size: 1.10em; }
+////   .katex-display {
+////     overflow-x: auto;
+////     overflow-y: hidden;
+////     padding: 0.2em 0;
+////   }
+////   .katex-display > .katex { width: max-content; min-width: 100%; }
 //// </style>
 ////
 //// Functions for working with complex numbers.
@@ -27,9 +33,17 @@
 //// z = a + bi
 //// \\]
 ////
-//// where \\(a, b \in \mathbb{R}\\) and \\(i^2 = -1\\). Functions that use
-//// logarithms, roots, powers, or inverse trigonometric functions return the
-//// principal value unless otherwise specified.
+//// where \\(a, b \in \mathbb{R}\\) and \\(i^2 = -1\\).
+////
+//// Some complex functions, such as logarithms and square roots, can have several
+//// valid results for the same input. Unless otherwise specified, the library
+//// returns one chosen result, called the principal value. For example, both 2
+//// and -2 are square roots of 4, but [`square_root`](#square_root) returns 2.
+////
+//// Choosing one result this way can mean that a small change in the input causes
+//// a sudden jump in the result. The lines in the complex plane where this happens
+//// are called branch cuts. See each function's documentation for its behaviour on
+//// these cuts.
 
 import gleam/float
 import gleam/int
@@ -134,7 +148,7 @@ pub fn multiply(a: Complex, b: Complex) -> Complex {
 /// \\]
 ///
 /// This function follows the library's total division convention: if the
-/// denominator is zero, the result is `zero()`.
+/// denominator is zero, the result is [`zero()`](#zero).
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -256,7 +270,8 @@ pub fn from_float(real: Float) -> Complex {
 /// \\]
 ///
 /// The value \\(r\\) is the distance from zero and \\(\phi\\) is the angle in radians.
-/// This function is equivalent to calling `maths.polar_to_cartesian(r, phi)`
+/// This function is equivalent to calling
+/// [`maths.polar_to_cartesian(r, phi)`](maths.html#polar_to_cartesian)
 /// and constructing a complex value from the returned coordinates.
 ///
 /// <details>
@@ -277,14 +292,9 @@ pub fn from_float(real: Float) -> Complex {
 /// </details>
 ///
 pub fn from_polar(r: Float, phi: Float) -> Complex {
-  case r >=. 0.0 && r <=. 0.0 {
-    True -> zero()
-    False -> {
-      let #(real, imaginary) = maths.polar_to_cartesian(r, phi)
+  let #(real, imaginary) = maths.polar_to_cartesian(r, phi)
 
-      Complex(real, imaginary)
-    }
-  }
+  Complex(real, imaginary)
 }
 
 /// Convert \\(z\\) to polar coordinates:
@@ -293,9 +303,10 @@ pub fn from_polar(r: Float, phi: Float) -> Complex {
 /// a + bi \mapsto (|a + bi|, \arg(a + bi))
 /// \\]
 ///
-/// The returned tuple is `#(r, phi)`, where \\(r\\) is the absolute value and
-/// \\(\phi\\) is the principal argument in radians. This function is equivalent to calling
-/// `maths.cartesian_to_polar(z.real, z.imaginary)`.
+/// The returned tuple is `#(r, phi)`, where \\(r\\) is the [absolute value](#absolute_value)
+/// and \\(\phi\\) is the [principal argument](#argument) in radians. This function is
+/// equivalent to calling
+/// [`maths.cartesian_to_polar(z.real, z.imaginary)`](maths.html#cartesian_to_polar).
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -322,7 +333,7 @@ pub fn to_polar(z: Complex) -> #(Float, Float) {
   maths.cartesian_to_polar(z.real, z.imaginary)
 }
 
-/// Return the complex exponential of \\(z\\):
+/// The complex exponential function:
 ///
 /// \\[
 /// e^{a + bi} = e^a(\cos(b) + i\sin(b))
@@ -354,7 +365,7 @@ pub fn exponential(z: Complex) -> Complex {
 /// \\]
 ///
 /// This function follows the library's total division convention: the
-/// reciprocal of zero is `zero()`.
+/// reciprocal of zero is [`zero()`](#zero).
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -382,7 +393,8 @@ pub fn reciprocal(z: Complex) -> Complex {
 
 /// Raise \\(z\\) to a complex exponent.
 ///
-/// For non-zero \\(z\\), this function uses the principal logarithm:
+/// For non-zero \\(z\\), this function uses the
+/// [principal logarithm](#natural_logarithm):
 ///
 /// \\[
 /// z^w = e^{w \operatorname{Log}(z)}
@@ -392,8 +404,8 @@ pub fn reciprocal(z: Complex) -> Complex {
 /// principal value for non-zero bases.
 ///
 /// If \\(z = 0\\), the logarithm is not evaluated. Zero raised to a positive
-/// real exponent returns `Ok(zero())`. Zero raised to a zero, negative, or
-/// non-real exponent is undefined and returns `Error(Nil)`.
+/// real exponent returns [`Ok(zero())`](#zero). Zero raised to a zero, negative,
+/// or non-real exponent is undefined and returns `Error(Nil)`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -417,7 +429,7 @@ pub fn reciprocal(z: Complex) -> Complex {
 /// </details>
 ///
 pub fn power(z: Complex, exponent: Complex) -> Result(Complex, Nil) {
-  case is_zero(z), exponent.imaginary == 0.0, exponent.real >. 0.0 {
+  case is_zero(z), is_zero_float(exponent.imaginary), exponent.real >. 0.0 {
     True, True, True -> Ok(zero())
     True, _, _ -> Error(Nil)
     False, _, _ -> {
@@ -430,7 +442,8 @@ pub fn power(z: Complex, exponent: Complex) -> Result(Complex, Nil) {
 
 /// Raise \\(z\\) to a real-valued exponent.
 ///
-/// For non-zero \\(z\\), this function uses the principal logarithm:
+/// For non-zero \\(z\\), this function uses the
+/// [principal logarithm](#natural_logarithm):
 ///
 /// \\[
 /// z^p = e^{p \operatorname{Log}(z)}
@@ -438,10 +451,10 @@ pub fn power(z: Complex, exponent: Complex) -> Result(Complex, Nil) {
 ///
 /// Complex powers with non-integer exponents are generally multi-valued. This
 /// function returns the principal value. This is equivalent to calling
-/// `power(z, from_float(exponent))`.
+/// [`power(z, from_float(exponent))`](#power).
 ///
 /// If \\(z = 0\\), the logarithm is not evaluated. Positive exponents return
-/// `Ok(zero())`. Zero or negative exponents are undefined and return
+/// [`Ok(zero())`](#zero). Zero or negative exponents are undefined and return
 /// `Error(Nil)`.
 ///
 /// <details>
@@ -479,8 +492,8 @@ pub fn power_with_real_exponent(
 /// \\]
 ///
 /// Positive \\(n\\) values return the \\(n\\) complex roots, except that the roots of
-/// zero are returned as `Ok([zero()])`. Zero or negative root degrees are
-/// undefined and return `Error(Nil)`.
+/// zero are returned as [`Ok([zero()])`](#zero). Zero or negative root degrees are
+/// not supported and return `Error(Nil)`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -490,6 +503,15 @@ pub fn power_with_real_exponent(
 /// import gleam_community/complex
 ///
 /// pub fn example() {
+///   let assert Ok([first, second]) =
+///     complex.nth_root(complex.Complex(4.0, 0.0), 2)
+///   first
+///   |> complex.is_close(complex.Complex(2.0, 0.0), 0.0, 0.0000001)
+///   |> should.be_true()
+///   second
+///   |> complex.is_close(complex.Complex(-2.0, 0.0), 0.0, 0.0000001)
+///   |> should.be_true()
+///
 ///   complex.nth_root(complex.zero(), 3)
 ///   |> should.equal(Ok([complex.zero()]))
 ///
@@ -604,20 +626,12 @@ fn multiplicative_identity() -> Complex {
 }
 
 fn is_zero(z: Complex) -> Bool {
-  z.real == 0.0 && z.imaginary == 0.0
+  is_zero_float(z.real) && is_zero_float(z.imaginary)
 }
 
-fn is_real_tangent_pole(x: Float) -> Bool {
-  let periods_from_first_pole = x /. maths.pi() -. 0.5
-  !maths.is_fractional(periods_from_first_pole)
-}
-
-fn is_complex_tangent_pole(z: Complex) -> Bool {
-  z.imaginary == 0.0 && is_real_tangent_pole(z.real)
-}
-
-fn is_complex_hyperbolic_tangent_pole(z: Complex) -> Bool {
-  z.real == 0.0 && is_real_tangent_pole(z.imaginary)
+fn is_zero_float(x: Float) -> Bool {
+  // Both signs of floating-point zero represent zero in these checks.
+  x <=. 0.0 && x >=. 0.0
 }
 
 /// Calculate the sum of the elements in a list:
@@ -626,7 +640,7 @@ fn is_complex_hyperbolic_tangent_pole(z: Complex) -> Bool {
 /// \sum_{i=1}^n z_i
 /// \\]
 ///
-/// The sum of an empty list is `zero()`.
+/// The sum of an empty list is [`zero()`](#zero).
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -654,7 +668,7 @@ pub fn sum(arr: List(Complex)) -> Complex {
 /// \prod_{i=1}^n z_i
 /// \\]
 ///
-/// The product of an empty list is `one()`.
+/// The product of an empty list is [`one()`](#one).
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -763,6 +777,8 @@ pub fn absolute_difference(a: Complex, b: Complex) -> Float {
 /// \bar{z} = \frac{1}{n}\sum_{i=1}^n z_i
 /// \\]
 ///
+/// The real and imaginary parts are calculated separately using
+/// [`maths.mean`](maths.html#mean).
 /// This function returns an error for an empty list.
 ///
 /// <details>
@@ -782,11 +798,9 @@ pub fn absolute_difference(a: Complex, b: Complex) -> Float {
 /// </details>
 ///
 pub fn mean(arr: List(Complex)) -> Result(Complex, Nil) {
-  case arr {
-    [] -> Error(Nil)
-    _ ->
-      Ok(sum(arr) |> divide(arr |> list.length |> int.to_float |> from_float))
-  }
+  use real <- result.try(maths.mean(list.map(arr, fn(z) { z.real })))
+  use imaginary <- result.try(maths.mean(list.map(arr, fn(z) { z.imaginary })))
+  Ok(Complex(real, imaginary))
 }
 
 /// Determine if \\(x\\) is close to or equivalent to \\(y\\), based on supplied
@@ -867,13 +881,19 @@ pub fn all_close(
   list.map(arr, fn(tuple) { is_close(tuple.0, tuple.1, rtol, atol) })
 }
 
-/// Return the principal natural logarithm of \\(z\\):
+/// The principal natural logarithm function:
 ///
 /// \\[
 /// \operatorname{Log}(z) = \ln(|z|) + i\arg(z)
 /// \\]
 ///
 /// The natural logarithm of zero is undefined and returns `Error(Nil)`.
+///
+/// This choice of principal value has a branch cut along the negative real
+/// axis. On this cut, where the input's imaginary part is zero, the result's
+/// imaginary part is either \\(\pi\\) or \\(-\pi\\), following [`argument`](#argument).
+/// Using `0.0` or `-0.0` for the input's imaginary part can affect this choice,
+/// depending on the target's [`atan2`](maths.html#atan2) behaviour.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -897,9 +917,27 @@ pub fn natural_logarithm(z: Complex) -> Result(Complex, Nil) {
   case is_zero(z) {
     True -> Error(Nil)
     False -> {
-      // This assertion is safe because non-zero complex values have positive
-      // absolute value.
-      let assert Ok(log_r) = maths.natural_logarithm(absolute_value(z))
+      let magnitude = absolute_value(z)
+      let log_r = case magnitude >=. 0.5 && magnitude <=. 2.0 {
+        True -> {
+          let real = float.absolute_value(z.real)
+          let imaginary = float.absolute_value(z.imaginary)
+          let larger = float.max(real, imaginary)
+          let smaller = float.min(real, imaginary)
+          // log(|z|) = log1p(|z|^2 - 1) / 2. Factoring the difference
+          // preserves the small term when |z| itself rounds to one, e.g.
+          // z = 1 + 1e-8i. This range also keeps the increment away from -1.
+          let increment =
+            { larger -. 1.0 } *. { larger +. 1.0 } +. smaller *. smaller
+          logarithm_one_plus(increment) /. 2.0
+        }
+        False -> {
+          // Non-zero inputs within the supported arithmetic range have a
+          // positive modulus. Away from one, log(modulus) is well-conditioned.
+          let assert Ok(log_r) = maths.natural_logarithm(magnitude)
+          log_r
+        }
+      }
 
       Ok(Complex(log_r, argument(z)))
     }
@@ -912,9 +950,9 @@ pub fn natural_logarithm(z: Complex) -> Result(Complex, Nil) {
 /// \log_b(z) = \frac{\operatorname{Log}(z)}{\operatorname{Log}(b)}
 /// \\]
 ///
-/// The logarithm is calculated using principal natural logarithms. A zero
-/// input, zero base, or base whose principal natural logarithm is zero returns
-/// `Error(Nil)`.
+/// The logarithm is calculated using
+/// [principal natural logarithms](#natural_logarithm). A zero input, zero base,
+/// or base whose principal natural logarithm is zero returns `Error(Nil)`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -950,6 +988,12 @@ pub fn logarithm(z: Complex, base: Complex) -> Result(Complex, Nil) {
 /// \log_{10}(z)
 /// \\]
 ///
+/// The base-10 logarithm of zero is undefined and returns `Error(Nil)`.
+///
+/// The branch cut lies on the negative real axis. See
+/// [`natural_logarithm`](#natural_logarithm) for how `0.0` and `-0.0` in the
+/// input's imaginary part can affect the choice of result.
+///
 /// <details>
 /// <summary>Examples</summary>
 ///
@@ -973,8 +1017,12 @@ pub fn logarithm_10(z: Complex) -> Result(Complex, Nil) {
 
 /// Return the principal square root of \\(z\\).
 ///
-/// This function returns the square root whose argument lies in the principal
-/// branch.
+/// This function returns the square root with a non-negative real part.
+///
+/// This choice of principal value has a branch cut along the negative real
+/// axis. On this cut, where the input's imaginary part is zero, the result's
+/// imaginary part is positive. This choice is the same whether the input's
+/// imaginary part is `0.0` or `-0.0`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -993,13 +1041,27 @@ pub fn logarithm_10(z: Complex) -> Result(Complex, Nil) {
 /// </details>
 ///
 pub fn square_root(z: Complex) -> Complex {
-  // This assertion is safe because square roots use a positive real exponent.
-  let assert Ok(result) = power_with_real_exponent(z, 0.5)
-
-  result
+  case is_zero(z) {
+    True -> zero()
+    False -> {
+      // Calculate the larger component without cancellation, then obtain the
+      // smaller from 2 * real * imaginary = z.imaginary. Unlike exp(Log(z)/2),
+      // this preserves small components beside the real-axis branch cut.
+      let assert Ok(larger) =
+        float.square_root(
+          { absolute_value(z) +. float.absolute_value(z.real) } /. 2.0,
+        )
+      let smaller = z.imaginary /. { 2.0 *. larger }
+      case z.real >=. 0.0, z.imaginary <. 0.0 {
+        True, _ -> Complex(larger, smaller)
+        False, True -> Complex(0.0 -. smaller, 0.0 -. larger)
+        False, False -> Complex(smaller, larger)
+      }
+    }
+  }
 }
 
-/// Return the sine of \\(z\\):
+/// The sine function:
 ///
 /// \\[
 /// \sin(a + bi) = \sin(a)\cosh(b) + i\cos(a)\sinh(b)
@@ -1031,7 +1093,7 @@ pub fn sin(z: Complex) -> Complex {
   )
 }
 
-/// Return the cosine of \\(z\\):
+/// The cosine function:
 ///
 /// \\[
 /// \cos(a + bi) = \cos(a)\cosh(b) - i\sin(a)\sinh(b)
@@ -1063,19 +1125,23 @@ pub fn cos(z: Complex) -> Complex {
   )
 }
 
-/// Return the tangent of \\(z\\):
+/// The tangent function:
 ///
 /// \\[
 /// \tan(z) = \frac{\sin(z)}{\cos(z)}
 /// \\]
 ///
 /// The function takes a complex number \\(z\\) in its domain
-/// \\(\mathbb{C} \setminus \{\frac{\pi}{2} + k\pi \mid k \in \mathbb{Z}\}\\)
+/// \\(\mathbb{C} \setminus \\{\frac{\pi}{2} + k\pi \mid k \in \mathbb{Z}\\}\\)
 /// as input and returns a complex number in the codomain \\(\mathbb{C}\\). The
-/// range is \\(\mathbb{C} \setminus \{-i, i\}\\).
+/// range is \\(\mathbb{C} \setminus \\{-i, i\\}\\).
 ///
 /// Tangent is calculated as \\(\sin(z) / \cos(z)\\). Values outside the domain,
 /// where \\(\cos(z) = 0\\), are undefined and return `Error(Nil)`.
+///
+/// Floating-point values cannot represent the mathematical poles exactly. Values
+/// constructed using [`maths.pi()`](maths.html#pi) are evaluated as nearby finite
+/// inputs and only return an error if the computed denominator is exactly zero.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -1094,15 +1160,25 @@ pub fn cos(z: Complex) -> Complex {
 /// </details>
 ///
 pub fn tan(z: Complex) -> Result(Complex, Nil) {
-  let denominator = cos(z)
+  // Reuse the same scalar values in sin(z) and cos(z).
+  let cos_real = maths.cos(z.real)
+  let cosh_imaginary = maths.cosh(z.imaginary)
+  let sin_real = maths.sin(z.real)
+  let sinh_imaginary = maths.sinh(z.imaginary)
+  let denominator =
+    Complex(cos_real *. cosh_imaginary, 0.0 -. sin_real *. sinh_imaginary)
 
-  case is_complex_tangent_pole(z) || is_zero(denominator) {
+  case is_zero(denominator) {
     True -> Error(Nil)
-    False -> Ok(divide(sin(z), denominator))
+    False -> {
+      let numerator =
+        Complex(sin_real *. cosh_imaginary, cos_real *. sinh_imaginary)
+      Ok(divide(numerator, denominator))
+    }
   }
 }
 
-/// Return the principal inverse sine of \\(z\\):
+/// The principal inverse sine function:
 ///
 /// \\[
 /// \arcsin(z) = -i\operatorname{Log}(iz + \sqrt{1 - z^2})
@@ -1113,8 +1189,13 @@ pub fn tan(z: Complex) -> Result(Complex, Nil) {
 /// principal values lie in the vertical strip
 /// \\(-\frac{\pi}{2} \le \operatorname{Re}(y) \le \frac{\pi}{2}\\).
 ///
-/// This function returns `Error(Nil)` if the value inside the principal
-/// logarithm is zero.
+/// For finite inputs within the supported arithmetic range, the result is
+/// `Ok`.
+///
+/// On the real-axis branch cuts, where the imaginary part is zero and the real
+/// part has absolute value greater than one, the result's imaginary part has
+/// the opposite sign to the input's real part. This choice is the same whether the
+/// input's imaginary part is `0.0` or `-0.0`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -1134,15 +1215,12 @@ pub fn tan(z: Complex) -> Result(Complex, Nil) {
 /// </details>
 ///
 pub fn asin(z: Complex) -> Result(Complex, Nil) {
-  let iz = multiply(imaginary_unit(), z)
-  let one_minus_z_squared = subtract(one(), multiply(z, z))
-  let sqrt_term = square_root(one_minus_z_squared)
-  use log_value <- result.try(natural_logarithm(add(iz, sqrt_term)))
-
-  Ok(multiply(Complex(0.0, -1.0), log_value))
+  // asin(z) = -i asinh(iz), without forming a cancelling logarithm argument.
+  use rotated <- result.try(asinh(Complex(0.0 -. z.imaginary, z.real)))
+  Ok(Complex(rotated.imaginary, 0.0 -. rotated.real))
 }
 
-/// Return the principal inverse cosine of \\(z\\):
+/// The principal inverse cosine function:
 ///
 /// \\[
 /// \arccos(z) = \frac{\pi}{2} - \arcsin(z)
@@ -1152,6 +1230,14 @@ pub fn asin(z: Complex) -> Result(Complex, Nil) {
 /// input and returns the principal value in the codomain \\(\mathbb{C}\\). Its
 /// principal values lie in the vertical strip
 /// \\(0 \le \operatorname{Re}(y) \le \pi\\).
+///
+/// For finite inputs within the supported arithmetic range, the result is
+/// `Ok`.
+///
+/// On the real-axis branch cuts, where the imaginary part is zero and the real
+/// part has absolute value greater than one, the result's imaginary part has
+/// the same sign as the input's real part. This choice is the same whether the
+/// input's imaginary part is `0.0` or `-0.0`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -1171,12 +1257,21 @@ pub fn asin(z: Complex) -> Result(Complex, Nil) {
 /// </details>
 ///
 pub fn acos(z: Complex) -> Result(Complex, Nil) {
-  use asin_z <- result.try(asin(z))
-
-  Ok(subtract(Complex(maths.pi() /. 2.0, 0.0), asin_z))
+  // Half-angle identities avoid the loss of a small result in pi/2 - asin(z).
+  let minus_root = square_root(Complex(1.0 -. z.real, 0.0 -. z.imaginary))
+  let plus_root = square_root(Complex(1.0 +. z.real, z.imaginary))
+  Ok(Complex(
+    2.0 *. maths.atan2(minus_root.real, plus_root.real),
+    maths.asinh(
+      minus_root.imaginary
+      *. plus_root.real
+      -. minus_root.real
+      *. plus_root.imaginary,
+    ),
+  ))
 }
 
-/// Return the principal inverse tangent of \\(z\\):
+/// The principal inverse tangent function:
 ///
 /// \\[
 /// \begin{aligned}
@@ -1186,12 +1281,17 @@ pub fn acos(z: Complex) -> Result(Complex, Nil) {
 /// \\]
 ///
 /// The function takes a complex number \\(z\\) in its domain
-/// \\(\mathbb{C} \setminus \{-i, i\}\\) as input and returns the principal value
+/// \\(\mathbb{C} \setminus \\{-i, i\\}\\) as input and returns the principal value
 /// in the codomain \\(\mathbb{C}\\). Its principal values lie in the vertical
 /// strip \\(-\frac{\pi}{2} \le \operatorname{Re}(y) \le \frac{\pi}{2}\\).
 ///
 /// This function returns `Error(Nil)` when either value inside the principal
 /// logarithms is zero, which occurs at \\(z = -i\\) and \\(z = i\\).
+///
+/// On the imaginary-axis branch cuts, where the real part is zero and the
+/// imaginary part has absolute value greater than one, the result's real part
+/// has the same sign as the input's imaginary part. This choice is the same whether
+/// the input's real part is `0.0` or `-0.0`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -1211,14 +1311,11 @@ pub fn acos(z: Complex) -> Result(Complex, Nil) {
 /// </details>
 ///
 pub fn atan(z: Complex) -> Result(Complex, Nil) {
-  let iz = multiply(imaginary_unit(), z)
-  use log_plus <- result.try(natural_logarithm(add(one(), iz)))
-  use log_minus <- result.try(natural_logarithm(subtract(one(), iz)))
-
-  Ok(multiply(Complex(0.0, -0.5), subtract(log_plus, log_minus)))
+  use rotated <- result.try(atanh(Complex(0.0 -. z.imaginary, z.real)))
+  Ok(Complex(rotated.imaginary, 0.0 -. rotated.real))
 }
 
-/// Return the hyperbolic sine of \\(z\\):
+/// The hyperbolic sine function:
 ///
 /// \\[
 /// \sinh(a + bi) = \sinh(a)\cos(b) + i\cosh(a)\sin(b)
@@ -1250,7 +1347,7 @@ pub fn sinh(z: Complex) -> Complex {
   )
 }
 
-/// Return the hyperbolic cosine of \\(z\\):
+/// The hyperbolic cosine function:
 ///
 /// \\[
 /// \cosh(a + bi) = \cosh(a)\cos(b) + i\sinh(a)\sin(b)
@@ -1282,19 +1379,23 @@ pub fn cosh(z: Complex) -> Complex {
   )
 }
 
-/// Return the hyperbolic tangent of \\(z\\):
+/// The hyperbolic tangent function:
 ///
 /// \\[
 /// \tanh(z) = \frac{\sinh(z)}{\cosh(z)}
 /// \\]
 ///
 /// The function takes a complex number \\(z\\) in its domain
-/// \\(\mathbb{C} \setminus \{i(\frac{\pi}{2} + k\pi) \mid k \in \mathbb{Z}\}\\)
+/// \\(\mathbb{C} \setminus \\{i(\frac{\pi}{2} + k\pi) \mid k \in \mathbb{Z}\\}\\)
 /// as input and returns a complex number in the codomain \\(\mathbb{C}\\). The
-/// range is \\(\mathbb{C} \setminus \{-1, 1\}\\).
+/// range is \\(\mathbb{C} \setminus \\{-1, 1\\}\\).
 ///
 /// Hyperbolic tangent is calculated as \\(\sinh(z) / \cosh(z)\\). Values outside
 /// the domain, where \\(\cosh(z) = 0\\), are undefined and return `Error(Nil)`.
+///
+/// Floating-point values cannot represent the mathematical poles exactly. Values
+/// constructed using [`maths.pi()`](maths.html#pi) are evaluated as nearby finite
+/// inputs and only return an error if the computed denominator is exactly zero.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -1313,15 +1414,25 @@ pub fn cosh(z: Complex) -> Complex {
 /// </details>
 ///
 pub fn tanh(z: Complex) -> Result(Complex, Nil) {
-  let denominator = cosh(z)
+  // Reuse the same scalar values in sinh(z) and cosh(z).
+  let cosh_real = maths.cosh(z.real)
+  let cos_imaginary = maths.cos(z.imaginary)
+  let sinh_real = maths.sinh(z.real)
+  let sin_imaginary = maths.sin(z.imaginary)
+  let denominator =
+    Complex(cosh_real *. cos_imaginary, sinh_real *. sin_imaginary)
 
-  case is_complex_hyperbolic_tangent_pole(z) || is_zero(denominator) {
+  case is_zero(denominator) {
     True -> Error(Nil)
-    False -> Ok(divide(sinh(z), denominator))
+    False -> {
+      let numerator =
+        Complex(sinh_real *. cos_imaginary, cosh_real *. sin_imaginary)
+      Ok(divide(numerator, denominator))
+    }
   }
 }
 
-/// Return the principal inverse hyperbolic sine of \\(z\\):
+/// The principal inverse hyperbolic sine function:
 ///
 /// \\[
 /// \operatorname{asinh}(z) = \operatorname{Log}(z + \sqrt{z^2 + 1})
@@ -1332,8 +1443,13 @@ pub fn tanh(z: Complex) -> Result(Complex, Nil) {
 /// principal values lie in the horizontal strip
 /// \\(-\frac{\pi}{2} \le \operatorname{Im}(y) \le \frac{\pi}{2}\\).
 ///
-/// This function returns `Error(Nil)` if the value inside the principal
-/// logarithm is zero.
+/// For finite inputs within the supported arithmetic range, the result is
+/// `Ok`.
+///
+/// On the imaginary-axis branch cuts, where the real part is zero and the
+/// imaginary part has absolute value greater than one, the result's real part
+/// has the same sign as the input's imaginary part. This choice is the same whether
+/// the input's real part is `0.0` or `-0.0`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -1353,12 +1469,29 @@ pub fn tanh(z: Complex) -> Result(Complex, Nil) {
 /// </details>
 ///
 pub fn asinh(z: Complex) -> Result(Complex, Nil) {
-  let sqrt_term = square_root(add(multiply(z, z), one()))
-
-  natural_logarithm(add(z, sqrt_term))
+  // For a = sqrt(1 - iz), b = sqrt(1 + iz), the products below give
+  // sinh(Re(asinh(z))) and the real component needed for its argument.
+  // Their terms have reinforcing signs, avoiding z + sqrt(z*z + 1).
+  let minus_root = square_root(Complex(1.0 +. z.imaginary, 0.0 -. z.real))
+  let plus_root = square_root(Complex(1.0 -. z.imaginary, z.real))
+  Ok(Complex(
+    maths.asinh(
+      minus_root.real
+      *. plus_root.imaginary
+      -. minus_root.imaginary
+      *. plus_root.real,
+    ),
+    maths.atan2(
+      z.imaginary,
+      minus_root.real
+        *. plus_root.real
+        -. minus_root.imaginary
+        *. plus_root.imaginary,
+    ),
+  ))
 }
 
-/// Return the principal inverse hyperbolic cosine of \\(z\\):
+/// The principal inverse hyperbolic cosine function:
 ///
 /// \\[
 /// \operatorname{acosh}(z) = \operatorname{Log}(z + \sqrt{z + 1}\sqrt{z - 1})
@@ -1369,8 +1502,12 @@ pub fn asinh(z: Complex) -> Result(Complex, Nil) {
 /// principal values satisfy \\(\operatorname{Re}(y) \ge 0\\) and
 /// \\(-\pi < \operatorname{Im}(y) \le \pi\\).
 ///
-/// This function returns `Error(Nil)` if the value inside the principal
-/// logarithm is zero.
+/// For finite inputs within the supported arithmetic range, the result is
+/// `Ok`.
+///
+/// On the real-axis branch cut, where the imaginary part is zero and the real
+/// part is less than one, the result's imaginary part is non-negative. This
+/// choice is the same whether the input's imaginary part is `0.0` or `-0.0`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -1390,13 +1527,21 @@ pub fn asinh(z: Complex) -> Result(Complex, Nil) {
 /// </details>
 ///
 pub fn acosh(z: Complex) -> Result(Complex, Nil) {
-  let sqrt_plus = square_root(add(z, one()))
-  let sqrt_minus = square_root(subtract(z, one()))
-
-  natural_logarithm(add(z, multiply(sqrt_plus, sqrt_minus)))
+  // Half-angle identities preserve small values near the branch point at 1.
+  let minus_root = square_root(Complex(z.real -. 1.0, z.imaginary))
+  let plus_root = square_root(Complex(z.real +. 1.0, z.imaginary))
+  Ok(Complex(
+    maths.asinh(
+      minus_root.real
+      *. plus_root.real
+      +. minus_root.imaginary
+      *. plus_root.imaginary,
+    ),
+    2.0 *. maths.atan2(minus_root.imaginary, plus_root.real),
+  ))
 }
 
-/// Return the principal inverse hyperbolic tangent of \\(z\\):
+/// The principal inverse hyperbolic tangent function:
 ///
 /// \\[
 /// \begin{aligned}
@@ -1406,12 +1551,17 @@ pub fn acosh(z: Complex) -> Result(Complex, Nil) {
 /// \\]
 ///
 /// The function takes a complex number \\(z\\) in its domain
-/// \\(\mathbb{C} \setminus \{-1, 1\}\\) as input and returns the principal value
+/// \\(\mathbb{C} \setminus \\{-1, 1\\}\\) as input and returns the principal value
 /// in the codomain \\(\mathbb{C}\\). Its principal values lie in the horizontal
 /// strip \\(-\frac{\pi}{2} \le \operatorname{Im}(y) \le \frac{\pi}{2}\\).
 ///
 /// This function returns `Error(Nil)` when either value inside the principal
 /// logarithms is zero, which occurs at \\(z = -1\\) and \\(z = 1\\).
+///
+/// On the real-axis branch cuts, where the imaginary part is zero and the real
+/// part has absolute value greater than one, the result's imaginary part has
+/// the opposite sign to the input's real part. This choice is the same whether the
+/// input's imaginary part is `0.0` or `-0.0`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -1431,10 +1581,44 @@ pub fn acosh(z: Complex) -> Result(Complex, Nil) {
 /// </details>
 ///
 pub fn atanh(z: Complex) -> Result(Complex, Nil) {
-  use log_plus <- result.try(natural_logarithm(add(one(), z)))
-  use log_minus <- result.try(natural_logarithm(subtract(one(), z)))
+  let x = float.absolute_value(z.real)
+  let real_input = is_zero_float(z.imaginary)
+  case x == 1.0 && real_input {
+    True -> Error(Nil)
+    False -> {
+      // The squared modulus ratio is 1 + 4|x| / ((1-|x|)^2 + y^2).
+      // Using its positive increment avoids both cancellation at small x and
+      // a logarithm argument rounded to zero near x = -1.
+      let distance = 1.0 -. x
+      let denominator = distance *. distance +. z.imaginary *. z.imaginary
+      let magnitude = logarithm_one_plus(4.0 *. x /. denominator) /. 4.0
+      let real = case z.real <. 0.0 {
+        True -> 0.0 -. magnitude
+        False -> magnitude
+      }
+      let imaginary = case real_input, x >. 1.0 {
+        True, True ->
+          case z.real >. 0.0 {
+            True -> 0.0 -. maths.pi() /. 2.0
+            False -> maths.pi() /. 2.0
+          }
+        True, False -> 0.0
+        False, _ ->
+          maths.atan2(
+            2.0 *. z.imaginary,
+            { 1.0 -. z.real } *. { 1.0 +. z.real } -. z.imaginary *. z.imaginary,
+          )
+          /. 2.0
+      }
+      Ok(Complex(real, imaginary))
+    }
+  }
+}
 
-  Ok(multiply(from_float(0.5), subtract(log_plus, log_minus)))
+// The callers pass x > -1, with negative increments bounded away from -1.
+fn logarithm_one_plus(x: Float) -> Float {
+  let assert Ok(logarithm) = maths.natural_logarithm_one_plus(x)
+  logarithm
 }
 
 /// Compare two complex numbers by their real components.
@@ -1459,7 +1643,7 @@ pub fn atanh(z: Complex) -> Result(Complex, Nil) {
 /// </details>
 ///
 pub fn compare_real(a: Complex, b: Complex) -> Order {
-  float.compare(a.real, b.real)
+  compare_float(a.real, b.real)
 }
 
 /// Compare two complex numbers by their imaginary components.
@@ -1484,7 +1668,16 @@ pub fn compare_real(a: Complex, b: Complex) -> Order {
 /// </details>
 ///
 pub fn compare_imaginary(a: Complex, b: Complex) -> Order {
-  float.compare(a.imaginary, b.imaginary)
+  compare_float(a.imaginary, b.imaginary)
+}
+
+fn compare_float(a: Float, b: Float) -> Order {
+  // Numeric comparisons consider 0.0 and -0.0 equal on both targets.
+  case a <. b, a >. b {
+    True, _ -> Lt
+    _, True -> Gt
+    _, _ -> Eq
+  }
 }
 
 /// Return the complex conjugate of \\(z\\):
@@ -1534,7 +1727,7 @@ pub fn conjugate(z: Complex) -> Complex {
 ///
 pub fn to_string(z: Complex) -> String {
   float.to_string(z.real)
-  <> case float.compare(z.imaginary, 0.0) {
+  <> case compare_float(z.imaginary, 0.0) {
     Eq -> ""
     Gt -> " + " <> float.to_string(z.imaginary) <> "i"
     Lt -> " - " <> float.to_string(0.0 -. z.imaginary) <> "i"

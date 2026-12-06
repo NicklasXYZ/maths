@@ -1,4 +1,5 @@
 import gleam/float
+import gleam/list
 import gleam_community/maths
 import gleeunit/should
 
@@ -11,6 +12,7 @@ pub fn acos_test() {
   |> maths.is_close(0.0, 0.0, tol)
   |> should.be_true()
 
+  // Should be equal to pi/3 radians
   let assert Ok(result) = maths.acos(0.5)
   result
   |> maths.is_close(1.0471975511965979, 0.0, tol)
@@ -34,6 +36,7 @@ pub fn acosh_test() {
   |> maths.is_close(0.0, 0.0, tol)
   |> should.be_true()
 
+  // Should be equal to ln(2 + sqrt(3))
   let assert Ok(result) = maths.acosh(2.0)
   result
   |> maths.is_close(1.3169578969248166, 0.0, tol)
@@ -52,6 +55,7 @@ pub fn asin_test() {
   |> should.equal(Ok(0.0))
 
   let assert Ok(tol) = float.power(10.0, -9.0)
+  // Should be equal to pi/6 radians
   let assert Ok(result) = maths.asin(0.5)
   result
   |> maths.is_close(0.5235987755982989, 0.0, tol)
@@ -74,6 +78,8 @@ pub fn asinh_test() {
   |> maths.is_close(0.0, 0.0, tol)
   |> should.be_true()
 
+  // Should be equal to ln((1 + sqrt(5))/2)
+  // The negative input should give the same value with the opposite sign
   maths.asinh(0.5)
   |> maths.is_close(0.48121182505960347, 0.0, tol)
   |> should.be_true()
@@ -153,6 +159,7 @@ pub fn atanh_test() {
   |> maths.is_close(0.0, 0.0, tol)
   |> should.be_true()
 
+  // Should be equal to ln(3)/2
   let assert Ok(result) = maths.atanh(0.5)
   result
   |> maths.is_close(0.5493061443340548, 0.0, tol)
@@ -278,13 +285,15 @@ pub fn math_tan_test() {
   |> maths.is_close(-1.0 *. tan_positive, 0.0, tol)
   |> should.be_true()
 
-  // Exact poles return Error(Nil); nearby values remain finite and are
-  // checked below.
-  maths.tan(maths.pi() /. 2.0)
-  |> should.be_error()
+  // Check that the Float approximation of pi/2 gives a large finite result
+  // The input is not exactly at the pole since pi/2 cannot be represented exactly
+  // 1e15 is just a lower bound on the magnitude, not the expected value
+  let assert Ok(tan_positive_pole_approximation) = maths.tan(maths.pi() /. 2.0)
+  should.be_true(tan_positive_pole_approximation >. 1.0e15)
 
-  maths.tan(-1.0 *. maths.pi() /. 2.0)
-  |> should.be_error()
+  let assert Ok(tan_negative_pole_approximation) =
+    maths.tan(-1.0 *. maths.pi() /. 2.0)
+  should.be_true(tan_negative_pole_approximation <. -1.0e15)
 
   // Near asymptote: pi/2 from below so the result
   // should be large positive number
@@ -341,6 +350,63 @@ pub fn exponential_test() {
   // runtime.
 }
 
+pub fn exponential_minus_one_test() {
+  maths.exponential_minus_one(0.0)
+  |> should.equal(0.0)
+
+  // Check that the function agrees with exp(x) - 1 at some arbitrary inputs.
+  // The expected values were calculated with Python Decimal at 90-digit
+  // precision, using Decimal.from_float(x).exp() - 1.
+  [
+    #(-10.0, -0.9999546000702375),
+    #(-1.0, -0.6321205588285577),
+    #(-0.1, -0.09516258196404043),
+    #(-1.0e-8, -9.999999950000001e-9),
+    #(1.0e-8, 1.0000000050000001e-8),
+    #(0.1, 0.10517091807564763),
+    #(1.0, 1.7182818284590453),
+    #(10.0, 22_025.465794806718),
+  ]
+  |> list.each(fn(test_case) {
+    let #(x, expected) = test_case
+    maths.exponential_minus_one(x)
+    |> maths.is_close(expected, 2.0e-15, 0.0)
+    |> should.be_true()
+  })
+}
+
+pub fn exponential_minus_one_tiny_test() {
+  // For these inputs exp(x) - 1 is approximately x; the next term is x^2/2.
+  // Check that we keep the small result even when exp(x) would round to 1.
+  // A relative tolerance with no absolute tolerance makes zero fail this test.
+  [-1.0e-20, 1.0e-20]
+  |> list.each(fn(x) {
+    maths.exponential_minus_one(x)
+    |> maths.is_close(x, 2.0e-15, 0.0)
+    |> should.be_true()
+  })
+}
+
+pub fn exponential_minus_one_boundary_test() {
+  // Try the closest floats on either side of -0.5 and 0.5, where the
+  // implementation switches between the series and exp(x) - 1.
+  // The expected values use the same 90-digit Decimal calculation as above.
+  [
+    #(-0.5000000000000001, -0.39346934028736663),
+    #(-0.5, -0.3934693402873666),
+    #(-0.49999999999999994, -0.3934693402873665),
+    #(0.49999999999999994, 0.6487212707001281),
+    #(0.5, 0.6487212707001282),
+    #(0.5000000000000001, 0.6487212707001283),
+  ]
+  |> list.each(fn(test_case) {
+    let #(x, expected) = test_case
+    maths.exponential_minus_one(x)
+    |> maths.is_close(expected, 2.0e-15, 0.0)
+    |> should.be_true()
+  })
+}
+
 pub fn natural_logarithm_test() {
   let assert Ok(tol) = float.power(10.0, -9.0)
   // Check that the function agrees, at some arbitrary input
@@ -362,6 +428,91 @@ pub fn natural_logarithm_test() {
 
   maths.natural_logarithm(-1.0)
   |> should.be_error()
+}
+
+pub fn natural_logarithm_one_plus_test() {
+  maths.natural_logarithm_one_plus(0.0)
+  |> should.equal(Ok(0.0))
+
+  // Check that the function agrees with ln(1 + x) at some arbitrary inputs.
+  // The expected values were calculated with Python Decimal at 90-digit
+  // precision, using (1 + Decimal.from_float(x)).ln(). The first input is
+  // the closest float greater than -1, just inside the function's domain.
+  [
+    #(-0.9999999999999999, -36.7368005696771),
+    #(-0.75, -1.3862943611198906),
+    #(-0.5, -0.6931471805599453),
+    #(-0.1, -0.10536051565782631),
+    #(-1.0e-8, -1.0000000050000001e-8),
+    #(1.0e-8, 9.999999950000001e-9),
+    #(0.1, 0.09531017980432487),
+    #(0.5, 0.4054651081081644),
+    #(1.0, 0.6931471805599453),
+    #(9.0, 2.302585092994046),
+    #(100.0, 4.61512051684126),
+  ]
+  |> list.each(fn(test_case) {
+    let #(x, expected) = test_case
+    let assert Ok(result) = maths.natural_logarithm_one_plus(x)
+    result
+    |> maths.is_close(expected, 2.0e-15, 0.0)
+    |> should.be_true()
+  })
+
+  // Check that -1 and smaller inputs give an error, including the closest
+  // float below -1.
+  [-1.0, -1.0000000000000002, -2.0]
+  |> list.each(fn(x) {
+    maths.natural_logarithm_one_plus(x)
+    |> should.be_error()
+  })
+}
+
+pub fn natural_logarithm_one_plus_tiny_test() {
+  // For these inputs ln(1 + x) is approximately x; the next term is -x^2/2.
+  // Besides the tiny inputs, try the closest floats around -2^-54 and 2^-53,
+  // where 1 + x changes from rounding to 1 to rounding to a neighbouring float.
+  // A relative tolerance with no absolute tolerance makes zero fail this test.
+  [
+    -1.0e-20,
+    1.0e-20,
+    -5.551115123125782e-17,
+    -5.551115123125783e-17,
+    -5.551115123125784e-17,
+    1.1102230246251564e-16,
+    1.1102230246251565e-16,
+    1.1102230246251568e-16,
+  ]
+  |> list.each(fn(x) {
+    let assert Ok(result) = maths.natural_logarithm_one_plus(x)
+    result
+    |> maths.is_close(x, 2.0e-15, 0.0)
+    |> should.be_true()
+  })
+}
+
+pub fn logarithm_one_plus_exponential_minus_one_test() {
+  // Check that exp(ln(1 + x)) - 1 gives back x, also for very small inputs.
+  [
+    -0.75,
+    -0.5,
+    -0.1,
+    -1.0e-8,
+    -1.0e-20,
+    0.0,
+    1.0e-20,
+    1.0e-8,
+    0.1,
+    0.5,
+    1.0,
+    10.0,
+  ]
+  |> list.each(fn(x) {
+    let assert Ok(logarithm) = maths.natural_logarithm_one_plus(x)
+    maths.exponential_minus_one(logarithm)
+    |> maths.is_close(x, 2.0e-15, 0.0)
+    |> should.be_true()
+  })
 }
 
 pub fn logarithm_test() {
@@ -524,4 +675,22 @@ pub fn constants_test() {
   maths.golden_ratio()
   |> maths.is_close(1.618033988749895, 0.0, tolerance)
   |> should.be_true()
+
+  // Check the constants against their defining identities.
+  { maths.sqrt_2() *. maths.sqrt_2() }
+  |> maths.is_close(2.0, 2.0e-15, 0.0)
+  |> should.be_true()
+
+  maths.exponential(maths.ln_2())
+  |> maths.is_close(2.0, 2.0e-15, 0.0)
+  |> should.be_true()
+
+  maths.exponential(maths.ln_10())
+  |> maths.is_close(10.0, 2.0e-15, 0.0)
+  |> should.be_true()
+
+  // Check the Euler–Mascheroni constant against the digits given in
+  // https://dlmf.nist.gov/5.2.E3, rounded to the closest Float.
+  maths.euler_mascheroni()
+  |> should.equal(0.5772156649015328606065)
 }

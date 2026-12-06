@@ -1,5 +1,6 @@
 import gleam/float
 import gleam/int
+import gleam/list
 import gleam_community/maths
 import gleeunit/should
 
@@ -403,6 +404,66 @@ pub fn round_to_multiple_test() {
 
   maths.round_to_multiple(1.0, 0.0)
   |> should.be_error()
+
+  // A negative zero multiple is still zero and cannot define a spacing
+  maths.round_to_multiple(1.0, -0.0)
+  |> should.be_error()
+}
+
+pub fn rounding_just_below_integer_test() {
+  // Try with the float immediately below each expected result
+  // Adding 1 before truncating can round up too far for these values
+  // Precision 0, 1, and -1 round to units, tenths, and tens respectively
+  [
+    #(0.9999999999999999, 0, 1.0),
+    #(1.9999999999999998, 0, 2.0),
+    #(0.09999999999999999, 1, 0.1),
+    #(9.999999999999998, -1, 10.0),
+  ]
+  |> list.each(fn(test_case) {
+    let #(x, precision, expected) = test_case
+    [1.0, -1.0]
+    |> list.each(fn(sign) {
+      let value = x *. sign
+      let expected = expected *. sign
+      maths.round_to_nearest(value, precision) |> should.equal(expected)
+      maths.round_ties_away(value, precision) |> should.equal(expected)
+      maths.round_ties_up(value, precision) |> should.equal(expected)
+    })
+  })
+
+  maths.round_to_multiple(0.9999999999999999, 1.0)
+  |> should.equal(Ok(1.0))
+  maths.round_to_multiple(-0.9999999999999999, 1.0)
+  |> should.equal(Ok(-1.0))
+}
+
+pub fn rounding_tie_modes_test() {
+  // Check the different rounding modes for values halfway between integers
+  // Tuples of #(input, ties to even, ties away from zero, ties up)
+  [
+    #(0.5, 0.0, 1.0, 1.0),
+    #(1.5, 2.0, 2.0, 2.0),
+    #(2.5, 2.0, 3.0, 3.0),
+    #(-0.5, 0.0, -1.0, 0.0),
+    #(-1.5, -2.0, -2.0, -1.0),
+    #(-2.5, -2.0, -3.0, -2.0),
+  ]
+  |> list.each(fn(test_case) {
+    let #(x, nearest, away, up) = test_case
+    // Compare exactly, but allow either sign when the result is zero
+    maths.round_to_nearest(x, 0)
+    |> maths.is_close(nearest, 0.0, 0.0)
+    |> should.be_true()
+
+    maths.round_ties_away(x, 0)
+    |> maths.is_close(away, 0.0, 0.0)
+    |> should.be_true()
+
+    maths.round_ties_up(x, 0)
+    |> maths.is_close(up, 0.0, 0.0)
+    |> should.be_true()
+  })
 }
 
 pub fn wrap_range_test() {

@@ -19,7 +19,19 @@
 //// </script>
 //// <style>
 ////   .katex { font-size: 1.10em; }
+////   .katex-display {
+////     overflow-x: auto;
+////     overflow-y: hidden;
+////     padding: 0.2em 0;
+////   }
+////   .katex-display > .katex { width: max-content; min-width: 100%; }
 //// </style>
+////
+//// Functions for working with integers and real numbers, including statistics,
+//// metrics, combinatorics, special functions, and numerical sequences.
+////
+//// For functions that work with complex numbers, see
+//// [`gleam_community/complex`](complex.html).
 
 import gleam/bool
 import gleam/float
@@ -150,13 +162,13 @@ pub fn lcm(x: Int, y: Int) -> Int {
 
   case absx == 0 || absy == 0 {
     True -> 0
-    False -> absx * absy / do_gcd(absx, absy)
+    False -> absx / do_gcd(absx, absy) * absy
   }
 }
 
 /// The function returns all the positive divisors of the absolute value of an
-/// integer, including the absolute value itself. The divisors of `0` are not
-/// finite, so `0` returns `Error(Nil)`.
+/// integer, including the absolute value itself. Since `0` has infinitely many
+/// positive divisors, the function returns `Error(Nil)` for that input.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -224,8 +236,8 @@ fn do_find_divisors(
 }
 
 /// The function returns all the positive divisors of the absolute value of an
-/// integer, excluding the absolute value itself. The divisors of `0` are not
-/// finite, so `0` returns `Error(Nil)`.
+/// integer, excluding the absolute value itself. Since `0` has infinitely many
+/// positive divisors, the function returns `Error(Nil)` for that input.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -581,7 +593,7 @@ pub fn radians_to_degrees(x: Float) -> Float {
   x *. 180.0 /. do_pi()
 }
 
-/// Converts polar coordinates \\((r, \theta)\\) to Cartesian coordinates \\((x, y)\\).
+/// Convert polar coordinates \\((r, \theta)\\) to Cartesian coordinates \\((x, y)\\).
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -614,7 +626,7 @@ pub fn polar_to_cartesian(r: Float, theta: Float) -> #(Float, Float) {
   #(x, y)
 }
 
-/// Converts Cartesian coordinates \\((x, y)\\) to polar coordinates \\((r, \theta)\\).
+/// Convert Cartesian coordinates \\((x, y)\\) to polar coordinates \\((r, \theta)\\).
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -1069,6 +1081,11 @@ fn do_sinh(a: Float) -> Float
 /// \\(\cos(x) \neq 0\\), since \\(\tan(x) = \frac{\sin(x)}{\cos(x)}\\). It returns
 /// a numeric value \\(y\\) that lies in the range \\(\(-\infty, +\infty\)\\).
 ///
+/// Floating-point values cannot represent the mathematical poles exactly. An
+/// input such as [`pi() /. 2.0`](#pi) is therefore evaluated by the target runtime
+/// and normally returns a large finite approximation. The `Result` wrapper is retained
+/// for API compatibility.
+///
 /// <details>
 /// <summary>Examples</summary>
 ///
@@ -1085,28 +1102,20 @@ fn do_sinh(a: Float) -> Float
 ///   |> maths.is_close(1.0, 0.0, 0.000000000001)
 ///   |> should.be_true()
 ///
-///   maths.tan(maths.pi() /. 2.0)
-///   |> should.be_error()
+///   let assert Ok(near_pole) = maths.tan(maths.pi() /. 2.0)
+///   should.be_true(near_pole >. 1.0e15)
 /// }
 /// ```
 ///
 /// </details>
 ///
 pub fn tan(x: Float) -> Result(Float, Nil) {
-  case is_tangent_pole(x) {
-    True -> Error(Nil)
-    False -> Ok(do_tan(x))
-  }
+  Ok(do_tan(x))
 }
 
 @external(erlang, "math", "tan")
 @external(javascript, "../maths.mjs", "tan")
 fn do_tan(a: Float) -> Float
-
-fn is_tangent_pole(x: Float) -> Bool {
-  let periods_from_first_pole = x /. pi() -. 0.5
-  !is_fractional(periods_from_first_pole)
-}
 
 /// The hyperbolic tangent function:
 ///
@@ -1187,6 +1196,53 @@ pub fn exponential(x: Float) -> Float {
 @external(javascript, "../maths.mjs", "exponential")
 fn do_exponential(a: Float) -> Float
 
+/// The function calculates \\(\exp(x) - 1\\). It keeps small results accurate when
+/// `x` is close to zero, where subtracting `1` from
+/// [`exponential(x)`](#exponential) can lose precision. This is also known as `expm1`.
+///
+/// <details>
+/// <summary>Examples</summary>
+///
+/// ```gleam
+/// import gleeunit/should
+/// import gleam_community/maths
+///
+/// pub fn example() {
+///   maths.exponential_minus_one(0.0)
+///   |> should.equal(0.0)
+///
+///   maths.exponential_minus_one(1.0e-20)
+///   |> maths.is_close(1.0e-20, 1.0e-12, 0.0)
+///   |> should.be_true()
+/// }
+/// ```
+///
+/// </details>
+///
+pub fn exponential_minus_one(x: Float) -> Float {
+  case float.absolute_value(x) <=. 0.5 {
+    // Sum x + x^2/2! + x^3/3! + ... directly near zero. In this range the
+    // terms decrease quickly, also for negative inputs.
+    True -> exponential_minus_one_series(x, x, x, 2.0)
+    False -> exponential(x) -. 1.0
+  }
+}
+
+fn exponential_minus_one_series(
+  x: Float,
+  term: Float,
+  total: Float,
+  divisor: Float,
+) -> Float {
+  let next_term = term *. x /. divisor
+  let next_total = total +. next_term
+  case next_total == total {
+    True -> total
+    False ->
+      exponential_minus_one_series(x, next_term, next_total, divisor +. 1.0)
+  }
+}
+
 /// The natural logarithm function:
 ///
 /// \\[
@@ -1230,13 +1286,61 @@ pub fn natural_logarithm(x: Float) -> Result(Float, Nil) {
 @external(javascript, "../maths.mjs", "logarithm")
 fn do_natural_logarithm(a: Float) -> Float
 
+/// The function calculates \\(\ln(1 + x)\\). It keeps small results accurate when
+/// `x` is close to zero, where adding `1` before taking the logarithm can lose
+/// precision. This is also known as `log1p`.
+///
+/// The input must be greater than `-1`. Otherwise, an error is returned.
+///
+/// <details>
+/// <summary>Examples</summary>
+///
+/// ```gleam
+/// import gleeunit/should
+/// import gleam_community/maths
+///
+/// pub fn example() {
+///   maths.natural_logarithm_one_plus(0.0)
+///   |> should.equal(Ok(0.0))
+///
+///   let assert Ok(result) = maths.natural_logarithm_one_plus(1.0e-20)
+///   result
+///   |> maths.is_close(1.0e-20, 1.0e-12, 0.0)
+///   |> should.be_true()
+///
+///   maths.natural_logarithm_one_plus(-1.0)
+///   |> should.be_error()
+/// }
+/// ```
+///
+/// </details>
+///
+pub fn natural_logarithm_one_plus(x: Float) -> Result(Float, Nil) {
+  case x >. -1.0 {
+    False -> Error(Nil)
+    True -> {
+      let rounded_sum = 1.0 +. x
+      case rounded_sum == 1.0 {
+        True -> Ok(x)
+        False -> {
+          // Correct for the part of x lost when adding 1. Near zero,
+          // ln(1 + x) / x changes slowly, unlike ln(1 + x) itself.
+          Ok(
+            do_natural_logarithm(rounded_sum) *. { x /. { rounded_sum -. 1.0 } },
+          )
+        }
+      }
+    }
+  }
+}
+
 /// The base \\(b\\) logarithm function (computed through the "change of base" formula):
 ///
 /// \\[
-/// \forall x \in \(0, \infty\) \textnormal{ and } b \in (0, \infty) \setminus \{1\},  \\; \log_{b}{(x)} = y \in \(-\infty, +\infty\)
+/// \forall x \in \(0, \infty\) \textnormal{ and } b \in (0, \infty) \setminus \\{1\\},  \\; \log_{b}{(x)} = y \in \(-\infty, +\infty\)
 /// \\]
 ///
-/// The function takes a number \\(x\\) in its domain \\(\(0, \infty\)\\) and a base \\(b \in (0, \infty) \setminus \{1\}\\)
+/// The function takes a number \\(x\\) in its domain \\(\(0, \infty\)\\) and a base \\(b \in (0, \infty) \setminus \\{1\\}\\)
 /// as input and returns a numeric value \\(y\\) that lies in the range \\(\(-\infty, \infty\)\\).
 /// If either \\(x\\) or \\(b\\) lies outside its domain, an error is returned.
 ///
@@ -1363,7 +1467,7 @@ fn do_logarithm_10(a: Float) -> Float
 
 /// The nth root function: \\(y = \sqrt[n]{x} = x^{\frac{1}{n}}\\).
 ///
-/// This function accepts positive root degrees (\\(n >= 1\\)). Negative input
+/// This function accepts positive root degrees (\\(n \ge 1\\)). Negative input
 /// values are accepted for odd root degrees and return the real negative root.
 /// Negative input values with even root degrees would require returning complex
 /// numbers, so this real-valued function returns an error for those inputs.
@@ -1476,6 +1580,33 @@ pub fn e() -> Float {
   exponential(1.0)
 }
 
+/// The square root of two: \\(\sqrt{2} \approx 1.41421\dots\\).
+///
+pub fn sqrt_2() -> Float {
+  1.4142135623730951
+}
+
+/// The natural logarithm of two: \\(\ln(2) \approx 0.69314\dots\\).
+///
+pub fn ln_2() -> Float {
+  0.6931471805599453
+}
+
+/// The natural logarithm of ten: \\(\ln(10) \approx 2.30258\dots\\).
+///
+pub fn ln_10() -> Float {
+  2.302585092994046
+}
+
+/// The Euler–Mascheroni constant: \\(\gamma \approx 0.57721\dots\\).
+/// It is the limit of \\(1 + \frac{1}{2} + \dots + \frac{1}{n} - \ln(n)\\)
+/// as \\(n\\) tends to infinity.
+/// This is different from Euler's number, returned by [`e()`](#e).
+///
+pub fn euler_mascheroni() -> Float {
+  0.5772156649015329
+}
+
 /// The function rounds a float to a specific number of digits (after the decimal place or before
 /// if negative). In particular, the input \\(x\\) is rounded to the nearest integer value (at the
 /// specified digit) with ties (fractional values of 0.5) being rounded to the nearest even
@@ -1522,12 +1653,12 @@ pub fn round_to_nearest(x: Float, p: Int) -> Float {
   let xabs_truncated = truncate_float(xabs)
   let remainder = xabs -. xabs_truncated
   case remainder {
-    _ if remainder >. 0.5 -> sign(x) *. truncate_float(xabs +. 1.0) /. scale
+    _ if remainder >. 0.5 -> sign(x) *. { xabs_truncated +. 1.0 } /. scale
     _ if remainder == 0.5 -> {
       let is_even = float.truncate(xabs) % 2
       case is_even == 0 {
         True -> sign(x) *. xabs_truncated /. scale
-        False -> sign(x) *. truncate_float(xabs +. 1.0) /. scale
+        False -> sign(x) *. { xabs_truncated +. 1.0 } /. scale
       }
     }
     _ -> sign(x) *. xabs_truncated /. scale
@@ -1577,10 +1708,11 @@ pub fn round_ties_away(x: Float, p: Int) -> Float {
   // This assertion is safe because the base is positive.
   let assert Ok(scale) = float.power(10.0, int.to_float(p))
   let xabs = float.absolute_value(x) *. scale
-  let remainder = xabs -. truncate_float(xabs)
+  let xabs_truncated = truncate_float(xabs)
+  let remainder = xabs -. xabs_truncated
   case remainder {
-    _ if remainder >=. 0.5 -> sign(x) *. truncate_float(xabs +. 1.0) /. scale
-    _ -> sign(x) *. truncate_float(xabs) /. scale
+    _ if remainder >=. 0.5 -> sign(x) *. { xabs_truncated +. 1.0 } /. scale
+    _ -> sign(x) *. xabs_truncated /. scale
   }
 }
 
@@ -1631,7 +1763,7 @@ pub fn round_ties_up(x: Float, p: Int) -> Float {
   let remainder = xabs -. xabs_truncated
   case remainder {
     _ if remainder >. 0.5 || { remainder == 0.5 && x >=. 0.0 } ->
-      sign(x) *. truncate_float(xabs +. 1.0) /. scale
+      sign(x) *. { xabs_truncated +. 1.0 } /. scale
     _ -> sign(x) *. xabs_truncated /. scale
   }
 }
@@ -1639,7 +1771,8 @@ pub fn round_ties_up(x: Float, p: Int) -> Float {
 /// The function rounds a float to a specific number of digits (after the decimal place or before
 /// if negative). In particular, the input \\(x\\) is cut off at the specified digit, so the result
 /// always has an absolute value less than or equal to the absolute value of \\(x\\). This rounding
-/// behaviour is similar to the behaviour of the Gleam stdlib `truncate` function.
+/// behaviour is similar to the behaviour of the Gleam stdlib
+/// [`truncate`](https://gleam-stdlib.hexdocs.pm/gleam/float.html#truncate) function.
 ///
 /// <details>
 /// <summary>Details</summary>
@@ -1692,7 +1825,8 @@ fn do_truncate_float(a: Float) -> Float
 /// The function rounds a float to a specific number of digits (after the decimal place or before
 /// if negative). In particular, the input \\(x\\) is rounded to the nearest integer value (at the
 /// specified digit) that is less than or equal to the input \\(x\\). This rounding behaviour is
-/// similar to the behaviour of the Gleam stdlib `floor` function.
+/// similar to the behaviour of the Gleam stdlib
+/// [`floor`](https://gleam-stdlib.hexdocs.pm/gleam/float.html#floor) function.
 ///
 /// <details>
 /// <summary>Details</summary>
@@ -1741,7 +1875,8 @@ fn do_floor(a: Float) -> Float
 /// The function rounds a float to a specific number of digits (after the decimal place or before
 /// if negative). In particular, the input \\(x\\) is rounded to the nearest integer value (at the
 /// specified digit) that is larger than or equal to the input \\(x\\). This rounding behaviour is
-/// similar to the behaviour of the Gleam stdlib `ceiling` function.
+/// similar to the behaviour of the Gleam stdlib
+/// [`ceiling`](https://gleam-stdlib.hexdocs.pm/gleam/float.html#ceiling) function.
 ///
 /// <details>
 /// <summary>Details</summary>
@@ -1821,7 +1956,7 @@ fn do_ceiling(a: Float) -> Float
 ///
 pub fn round_to_multiple(x: Float, multiple: Float) -> Result(Float, Nil) {
   let spacing = float.absolute_value(multiple)
-  case spacing == 0.0 {
+  case spacing <=. 0.0 {
     True -> Error(Nil)
     False -> Ok(round_to_nearest(x /. spacing, 0) *. spacing)
   }
@@ -2423,6 +2558,9 @@ pub fn combination_with_repetitions(n: Int, k: Int) -> Result(Int, Nil) {
 ///
 /// Also known as "\\(n\\) choose \\(k\\)" or the binomial coefficient.
 ///
+/// The formula applies when \\(0 \le k \le n\\). Negative inputs return
+/// `Error(Nil)`. If `k > n`, there are no possible selections, so the function
+/// returns `Ok(0)`.
 ///
 /// <details>
 /// <summary>Details</summary>
@@ -2481,8 +2619,23 @@ pub fn combination(n: Int, k: Int) -> Result(Int, Nil) {
 fn do_combination(n: Int, k: Int, acc: Int, element: Int) -> Int {
   case element > k {
     True -> acc
-    False ->
-      do_combination(n, k, acc * { n + 1 - element } / element, element + 1)
+    False -> {
+      let numerator = n + 1 - element
+      let numerator_common_divisor = do_gcd(numerator, element)
+      let reduced_numerator = numerator / numerator_common_divisor
+      let reduced_denominator = element / numerator_common_divisor
+      let accumulator_common_divisor = do_gcd(acc, reduced_denominator)
+      let reduced_accumulator = acc / accumulator_common_divisor
+      let remaining_denominator =
+        reduced_denominator / accumulator_common_divisor
+
+      do_combination(
+        n,
+        k,
+        reduced_accumulator * reduced_numerator / remaining_denominator,
+        element + 1,
+      )
+    }
   }
 }
 
@@ -2534,6 +2687,10 @@ fn do_factorial(n: Int, acc: Int) -> Int {
 /// \\]
 ///
 /// The implementation uses an efficient iterative multiplicative formula for computing the result.
+///
+/// The formula applies when \\(0 \le k \le n\\). Negative inputs return
+/// `Error(Nil)`. If `k > n`, there are no possible selections, so the function
+/// returns `Ok(0)`.
 ///
 /// <details>
 /// <summary>Details</summary>
@@ -2638,14 +2795,31 @@ pub fn permutation_with_repetitions(n: Int, k: Int) -> Result(Int, Nil) {
   case n, k {
     _, _ if n < 0 -> Error(Nil)
     _, _ if k < 0 -> Error(Nil)
-    _, _ -> {
-      let n_float = int.to_float(n)
-      let k_float = int.to_float(k)
-      // This assertion is safe because `n` and `k` are non-negative here.
-      let assert Ok(result) = float.power(n_float, k_float)
-      Ok(float.round(result))
-    }
+    _, _ -> Ok(integer_power(n, k, 1))
   }
+}
+
+fn integer_power(base: Int, exponent: Int, accumulator: Int) -> Int {
+  case exponent {
+    0 -> accumulator
+    1 -> accumulator * base
+    _ if exponent % 2 == 0 ->
+      integer_power(base * base, exponent / 2, accumulator)
+    _ -> integer_power(base * base, exponent / 2, accumulator * base)
+  }
+}
+
+type CombinationFrame(a) {
+  CombinationFrame(
+    remaining: List(a),
+    remaining_count: Int,
+    needed: Int,
+    reversed_prefix: List(a),
+  )
+}
+
+type CombinationState(a) {
+  CombinationState(stack: List(CombinationFrame(a)), allow_repetitions: Bool)
 }
 
 /// Generates all possible combinations of \\(k\\) elements selected from a given list of size
@@ -2686,27 +2860,69 @@ pub fn list_combination(arr: List(a), k: Int) -> Result(Yielder(List(a)), Nil) {
     _, arr_length if k == arr_length -> {
       Ok(yielder.single(arr))
     }
-    _, _ -> {
-      Ok(do_list_combination_without_repetitions(yielder.from_list(arr), k, []))
-    }
+    _, arr_length -> Ok(combination_yielder(arr, arr_length, k, False))
   }
 }
 
-fn do_list_combination_without_repetitions(
-  arr: Yielder(a),
+fn combination_yielder(
+  arr: List(a),
+  arr_length: Int,
   k: Int,
-  prefix: List(a),
+  allow_repetitions: Bool,
 ) -> Yielder(List(a)) {
-  case k {
-    0 -> yielder.single(list.reverse(prefix))
-    _ ->
-      case yielder.step(arr) {
-        yielder.Done -> yielder.empty()
-        yielder.Next(x, xs) -> {
-          let with_x =
-            do_list_combination_without_repetitions(xs, k - 1, [x, ..prefix])
-          let without_x = do_list_combination_without_repetitions(xs, k, prefix)
-          yielder.concat([with_x, without_x])
+  let initial_state =
+    CombinationState(
+      [CombinationFrame(arr, arr_length, k, [])],
+      allow_repetitions,
+    )
+  yielder.unfold(from: initial_state, with: combination_step)
+}
+
+fn combination_step(
+  state: CombinationState(a),
+) -> yielder.Step(List(a), CombinationState(a)) {
+  let CombinationState(stack, allow_repetitions) = state
+  case stack {
+    [] -> yielder.Done
+    [
+      CombinationFrame(remaining, remaining_count, needed, reversed_prefix),
+      ..rest
+    ] ->
+      case needed, remaining {
+        0, _ ->
+          yielder.Next(
+            list.reverse(reversed_prefix),
+            CombinationState(rest, allow_repetitions),
+          )
+        _, [] -> combination_step(CombinationState(rest, allow_repetitions))
+        _, _ if !allow_repetitions && needed > remaining_count ->
+          combination_step(CombinationState(rest, allow_repetitions))
+        _, [element, ..remaining_tail] -> {
+          let next_remaining_count = remaining_count - 1
+          let #(included_remaining, included_remaining_count) = case
+            allow_repetitions
+          {
+            True -> #(remaining, remaining_count)
+            False -> #(remaining_tail, next_remaining_count)
+          }
+          let with_element =
+            CombinationFrame(
+              included_remaining,
+              included_remaining_count,
+              needed - 1,
+              [element, ..reversed_prefix],
+            )
+          let without_element =
+            CombinationFrame(
+              remaining_tail,
+              next_remaining_count,
+              needed,
+              reversed_prefix,
+            )
+          combination_step(CombinationState(
+            [with_element, without_element, ..rest],
+            allow_repetitions,
+          ))
         }
       }
   }
@@ -2747,43 +2963,90 @@ pub fn list_combination_with_repetitions(
 ) -> Result(Yielder(List(a)), Nil) {
   case k {
     _ if k < 0 -> Error(Nil)
-    _ -> {
-      Ok(do_list_combination_with_repetitions(yielder.from_list(arr), k, []))
-    }
+    _ -> Ok(combination_yielder(arr, list.length(arr), k, True))
   }
 }
 
-fn do_list_combination_with_repetitions(
-  arr: Yielder(a),
+type PermutationFrame(a) {
+  PermutationFrame(
+    remaining: List(a),
+    reversed_skipped: List(a),
+    needed: Int,
+    reversed_prefix: List(a),
+  )
+}
+
+type PermutationState(a) {
+  PermutationState(
+    stack: List(PermutationFrame(a)),
+    original: List(a),
+    allow_repetitions: Bool,
+  )
+}
+
+fn permutation_yielder(
+  arr: List(a),
   k: Int,
-  prefix: List(a),
+  allow_repetitions: Bool,
 ) -> Yielder(List(a)) {
-  case k {
-    0 -> yielder.single(list.reverse(prefix))
-    _ ->
-      case yielder.step(arr) {
-        yielder.Done -> yielder.empty()
-        yielder.Next(x, xs) -> {
-          let with_x =
-            do_list_combination_with_repetitions(arr, k - 1, [x, ..prefix])
-          let without_x = do_list_combination_with_repetitions(xs, k, prefix)
-          yielder.concat([with_x, without_x])
+  yielder.unfold(
+    from: PermutationState(
+      [PermutationFrame(arr, [], k, [])],
+      arr,
+      allow_repetitions,
+    ),
+    with: permutation_step,
+  )
+}
+
+fn permutation_step(
+  state: PermutationState(a),
+) -> yielder.Step(List(a), PermutationState(a)) {
+  let PermutationState(stack, original, allow_repetitions) = state
+  case stack {
+    [] -> yielder.Done
+    [PermutationFrame(remaining, reversed_skipped, needed, prefix), ..rest] ->
+      case needed, remaining {
+        0, _ ->
+          yielder.Next(
+            list.reverse(prefix),
+            PermutationState(rest, original, allow_repetitions),
+          )
+        _, [] ->
+          permutation_step(PermutationState(rest, original, allow_repetitions))
+        _, [element, ..tail] -> {
+          // Remove this occurrence, not every equal value. Skipped candidates
+          // remain available at the next depth when repetition is disallowed.
+          let available = case needed, allow_repetitions {
+            1, _ -> []
+            _, True -> original
+            _, False -> list.fold(reversed_skipped, tail, list.prepend)
+          }
+          let with_element =
+            PermutationFrame(available, [], needed - 1, [element, ..prefix])
+          let next_stack = case tail {
+            [] -> [with_element, ..rest]
+            _ -> {
+              let skipped = case allow_repetitions {
+                True -> []
+                False -> [element, ..reversed_skipped]
+              }
+              [
+                with_element,
+                PermutationFrame(tail, skipped, needed, prefix),
+                ..rest
+              ]
+            }
+          }
+          // Explicit DFS state avoids a nested yielder/call chain of depth k.
+          permutation_step(PermutationState(
+            next_stack,
+            original,
+            allow_repetitions,
+          ))
         }
       }
   }
-}
-
-fn remove_first_by_index(
-  arr: Yielder(#(Int, a)),
-  index_to_remove: Int,
-) -> Yielder(#(Int, a)) {
-  yielder.flat_map(arr, fn(tuple) {
-    let #(index, element) = tuple
-    case index == index_to_remove {
-      True -> yielder.empty()
-      False -> yielder.single(#(index, element))
-    }
-  })
 }
 
 /// Generates all possible permutations of \\(k\\) elements selected from a given list of size
@@ -2820,31 +3083,7 @@ pub fn list_permutation(arr: List(a), k: Int) -> Result(Yielder(List(a)), Nil) {
   case k, list.length(arr) {
     _, _ if k < 0 -> Error(Nil)
     _, arr_length if k > arr_length -> Ok(yielder.empty())
-    _, _ -> {
-      let indexed_arr =
-        list.index_map(arr, fn(element, index) { #(index, element) })
-      Ok(do_list_permutation_without_repetitions(
-        yielder.from_list(indexed_arr),
-        k,
-      ))
-    }
-  }
-}
-
-fn do_list_permutation_without_repetitions(
-  arr: Yielder(#(Int, a)),
-  k: Int,
-) -> Yielder(List(a)) {
-  case k {
-    0 -> yielder.single([])
-    _ ->
-      yielder.flat_map(arr, fn(tuple) {
-        let #(index, element) = tuple
-        let remaining = remove_first_by_index(arr, index)
-        let permutations =
-          do_list_permutation_without_repetitions(remaining, k - 1)
-        yielder.map(permutations, fn(permutation) { [element, ..permutation] })
-      })
+    _, _ -> Ok(permutation_yielder(arr, k, False))
   }
 }
 
@@ -2884,28 +3123,7 @@ pub fn list_permutation_with_repetitions(
 ) -> Result(Yielder(List(a)), Nil) {
   case k {
     _ if k < 0 -> Error(Nil)
-    _ -> {
-      let indexed_arr =
-        list.index_map(arr, fn(element, index) { #(index, element) })
-      Ok(do_list_permutation_with_repetitions(yielder.from_list(indexed_arr), k))
-    }
-  }
-}
-
-fn do_list_permutation_with_repetitions(
-  arr: Yielder(#(Int, a)),
-  k: Int,
-) -> Yielder(List(a)) {
-  case k {
-    0 -> yielder.single([])
-    _ ->
-      yielder.flat_map(arr, fn(tuple) {
-        let #(_, element) = tuple
-        // Allow the same element (by index) to be reused in future recursive calls
-        let permutations = do_list_permutation_with_repetitions(arr, k - 1)
-        // Prepend the current element to each generated permutation
-        yielder.map(permutations, fn(permutation) { [element, ..permutation] })
-      })
+    _ -> Ok(permutation_yielder(arr, k, True))
   }
 }
 
@@ -2954,15 +3172,11 @@ pub fn cartesian_product(
 /// In the formula, \\(n\\) is the length of the list and \\(x_i\\) is the value in
 /// the input list indexed by \\(i\\).
 ///
-/// <details>
-/// <summary>Details</summary>
-///
-/// For \\(p > 0\\), this computes the usual \\(p\\)-norm. For `p = 0`, it returns
-/// the number of non-zero values, which is a pseudo-norm rather than a true norm.
+/// For \\(p \ge 1\\), this computes the usual \\(p\\)-norm. For \\(0 < p < 1\\),
+/// the same formula gives a quasi-norm, which does not satisfy the triangle inequality.
+/// For `p = 0`, it returns the number of non-zero values rather than a true norm.
 /// For \\(p < 0\\), any zero value makes the result `Ok(0.0)`; otherwise the same
 /// formula is evaluated with the negative exponent. Empty lists return `Ok(0.0)`.
-///
-/// </details>
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -2996,11 +3210,11 @@ pub fn norm(arr: List(Float), p: Float) -> Result(Float, Nil) {
       case p {
         // Handle the special case when `p` is equal to zero. In this case, we compute a
         // pseudo-norm, which is the number of non-zero values in `arr`.
-        0.0 ->
+        _ if p <=. 0.0 && p >=. 0.0 ->
           Ok(
             list.fold(arr, 0.0, fn(acc, element) {
               case element {
-                0.0 -> acc
+                _ if element <=. 0.0 && element >=. 0.0 -> acc
                 _ -> acc +. 1.0
               }
             }),
@@ -3013,7 +3227,7 @@ pub fn norm(arr: List(Float), p: Float) -> Result(Float, Nil) {
               case element {
                 // Whenever `p` is negative and an element in the list is zero, then we should
                 // return 0.0. Otherwise continue.
-                0.0 -> #(aggregate, True)
+                _ if element <=. 0.0 && element >=. 0.0 -> #(aggregate, True)
                 _ if has_zero -> acc
                 _ -> {
                   // This assertion is safe because the base is positive.
@@ -3045,27 +3259,28 @@ pub fn norm(arr: List(Float), p: Float) -> Result(Float, Nil) {
   }
 }
 
-/// Calculate the weighted \\(p\\)-norm of a list (representing a vector):
+/// Calculate the weighted \\(p\\)-norm of a list of `#(value, weight)` pairs
+/// (representing a vector):
 ///
 /// \\[
 /// \left( \sum_{i=1}\^n w_{i} \cdot \left|x_{i}\right|\^{p} \right)\^{\frac{1}{p}}
 /// \\]
 ///
 /// In the formula, \\(n\\) is the length of the list and \\(x_i\\) is the value in
-/// the input list indexed by \\(i\\), while \\(w_i >= 0\\) is a corresponding
+/// the input list indexed by \\(i\\), while \\(w_i \ge 0\\) is a corresponding
 /// non-negative weight.
 ///
-/// <details>
-/// <summary>Details</summary>
+/// Negative weights return `Error(Nil)`. For \\(p \ge 1\\) and positive weights,
+/// this computes the usual weighted \\(p\\)-norm. Allowing zero weights gives a
+/// seminorm: a nonzero vector can then have a result of zero. For \\(0 < p < 1\\),
+/// the formula does not satisfy the triangle inequality; with positive weights,
+/// it gives a quasi-norm.
 ///
-/// Negative weights return `Error(Nil)`. For \\(p > 0\\), this computes the usual
-/// weighted \\(p\\)-norm. For `p = 0`, it returns the number of non-zero values;
-/// the weights are checked for validity but do not affect the count. For
-/// \\(p < 0\\), zero weights are ignored, while a zero value with a positive
-/// weight makes the result `Ok(0.0)`. Empty lists, or inputs with no positive
-/// weights, return `Ok(0.0)`.
-///
-/// </details>
+/// For `p = 0`, the function counts non-zero values. The weights are checked for
+/// validity but do not affect the count. For \\(p < 0\\), zero weights are ignored,
+/// while a zero value with a positive weight makes the result `Ok(0.0)`.
+/// Empty lists return `Ok(0.0)`. Inputs with no positive weights also return
+/// `Ok(0.0)` when `p != 0`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -3104,13 +3319,13 @@ pub fn norm_with_weights(
         True -> Error(Nil)
         False -> {
           case p {
-            0.0 -> {
+            _ if p <=. 0.0 && p >=. 0.0 -> {
               // Handle the special case when `p` is equal to zero. In this case, we compute
               // a pseudo-norm, which is the number of non-zero values in `arr`.
               Ok(
                 list.fold(arr, 0.0, fn(acc, tuple) {
                   case tuple {
-                    #(0.0, _) -> acc
+                    #(value, _) if value <=. 0.0 && value >=. 0.0 -> acc
                     _ -> acc +. 1.0
                   }
                 }),
@@ -3124,8 +3339,11 @@ pub fn norm_with_weights(
                   // Whenever `p` is negative and a positive-weighted element is zero,
                   // return 0.0. Zero weights do not contribute to the aggregate.
                   case tuple {
-                    #(_, 0.0) -> acc
-                    #(0.0, _) -> #(aggregate, True)
+                    #(_, weight) if weight <=. 0.0 -> acc
+                    #(value, _) if value <=. 0.0 && value >=. 0.0 -> #(
+                      aggregate,
+                      True,
+                    )
                     _ if has_zero -> acc
                     _ -> {
                       // This assertion is safe because the base is positive.
@@ -3161,7 +3379,7 @@ pub fn norm_with_weights(
 }
 
 /// Calculate the Manhattan distance between two lists (representing
-/// vectors):
+/// vectors), supplied as a list of `#(x, y)` pairs:
 ///
 /// \\[
 /// \sum_{i=1}^n \left|x_i - y_i \right|
@@ -3192,7 +3410,7 @@ pub fn manhattan_distance(arr: List(#(Float, Float))) -> Result(Float, Nil) {
 }
 
 /// Calculate the weighted Manhattan distance between two lists (representing
-/// vectors):
+/// vectors), supplied as a list of `#(x, y, weight)` tuples:
 ///
 /// \\[
 /// \sum_{i=1}^n w_{i} \cdot \left|x_i - y_i \right|
@@ -3200,7 +3418,7 @@ pub fn manhattan_distance(arr: List(#(Float, Float))) -> Result(Float, Nil) {
 ///
 /// In the formula, \\(n\\) is the length of the two lists and \\(x_i, y_i\\) are the
 /// values in the respective input lists indexed by \\(i\\), while the
-/// \\(w_i >= 0\\) are corresponding non-negative weights.
+/// \\(w_i \ge 0\\) are corresponding non-negative weights.
 ///
 /// This function returns an error for an empty list or negative weights.
 /// Zero weights are allowed.
@@ -3227,13 +3445,13 @@ pub fn manhattan_distance_with_weights(
 }
 
 /// Calculate the Minkowski distance between two lists (representing
-/// vectors):
+/// vectors), supplied as a list of `#(x, y)` pairs:
 ///
 /// \\[
 /// \left( \sum_{i=1}\^n \left|x_i - y_i \right|\^{p} \right)\^{\frac{1}{p}}
 /// \\]
 ///
-/// In the formula, \\(p >= 1\\) is the order, \\(n\\) is the length of the two lists
+/// In the formula, \\(p \ge 1\\) is the order, \\(n\\) is the length of the two lists
 /// and \\(x_i, y_i\\) are the values in the respective input lists indexed by \\(i\\).
 ///
 /// The Minkowski distance is a generalization of the Euclidean distance
@@ -3281,15 +3499,15 @@ pub fn minkowski_distance(
 }
 
 /// Calculate the weighted Minkowski distance between two lists (representing
-/// vectors):
+/// vectors), supplied as a list of `#(x, y, weight)` tuples:
 ///
 /// \\[
 /// \left( \sum_{i=1}\^n w_{i} \cdot \left|x_i - y_i \right|\^{p} \right)\^{\frac{1}{p}}
 /// \\]
 ///
-/// In the formula, \\(p >= 1\\) is the order, \\(n\\) is the length of the two lists
+/// In the formula, \\(p \ge 1\\) is the order, \\(n\\) is the length of the two lists
 /// and \\(x_i, y_i\\) are the values in the respective input lists indexed by \\(i\\).
-/// The \\(w_i >= 0\\) are corresponding non-negative weights.
+/// The \\(w_i \ge 0\\) are corresponding non-negative weights.
 ///
 /// The Minkowski distance is a generalization of the Euclidean distance
 /// (\\(p=2\\)) and the Manhattan distance (\\(p = 1\\)).
@@ -3343,7 +3561,7 @@ pub fn minkowski_distance_with_weights(
 }
 
 /// Calculate the Euclidean distance between two lists (representing
-/// vectors):
+/// vectors), supplied as a list of `#(x, y)` pairs:
 ///
 /// \\[
 /// \left( \sum_{i=1}\^n \left|x_i - y_i \right|\^{2} \right)\^{\frac{1}{2}}
@@ -3379,7 +3597,7 @@ pub fn euclidean_distance(arr: List(#(Float, Float))) -> Result(Float, Nil) {
 }
 
 /// Calculate the weighted Euclidean distance between two lists (representing
-/// vectors):
+/// vectors), supplied as a list of `#(x, y, weight)` tuples:
 ///
 /// \\[
 /// \left( \sum_{i=1}\^n w_{i} \cdot \left|x_i - y_i \right|\^{2} \right)\^{\frac{1}{2}}
@@ -3387,7 +3605,7 @@ pub fn euclidean_distance(arr: List(#(Float, Float))) -> Result(Float, Nil) {
 ///
 /// In the formula, \\(n\\) is the length of the two lists and \\(x_i, y_i\\) are the
 /// values in the respective input lists indexed by \\(i\\), while the
-/// \\(w_i >= 0\\) are corresponding non-negative weights.
+/// \\(w_i \ge 0\\) are corresponding non-negative weights.
 ///
 /// This function returns an error for an empty list or negative weights.
 /// Zero weights are allowed.
@@ -3419,7 +3637,8 @@ pub fn euclidean_distance_with_weights(
   minkowski_distance_with_weights(arr, 2.0)
 }
 
-/// Calculate the Chebyshev distance between two lists (representing vectors):
+/// Calculate the Chebyshev distance between two lists (representing
+/// vectors), supplied as a list of `#(x, y)` pairs:
 ///
 /// \\[
 /// \text{max}_{i=1}^n \left|x_i - y_i \right|
@@ -3455,7 +3674,8 @@ pub fn chebyshev_distance(arr: List(#(Float, Float))) -> Result(Float, Nil) {
   }
 }
 
-/// Calculate the weighted Chebyshev distance between two lists (representing vectors):
+/// Calculate the weighted Chebyshev distance between two lists (representing
+/// vectors), supplied as a list of `#(x, y, weight)` tuples:
 ///
 /// \\[
 /// \text{max}_{i=1}^n w_i \cdot \left|x_i - y_i \right|
@@ -3463,7 +3683,7 @@ pub fn chebyshev_distance(arr: List(#(Float, Float))) -> Result(Float, Nil) {
 ///
 /// In the formula, \\(n\\) is the length of the two lists and \\(x_i, y_i\\) are the
 /// values in the respective input lists indexed by \\(i\\), while the
-/// \\(w_i >= 0\\) are corresponding non-negative weights.
+/// \\(w_i \ge 0\\) are corresponding non-negative weights.
 ///
 /// This function returns an error for an empty list or negative weights.
 /// Zero weights are allowed.
@@ -3555,25 +3775,8 @@ pub fn moment(arr: List(Float), n: Int) -> Result(Float, Nil) {
     // Higher moments for n >= 2
     _, n if n > 1 -> {
       // This assertion is safe because `arr` is non-empty.
-      let assert Ok(m1) = mean(arr)
-
-      // Compute nth moment
-      let result =
-        list.try_fold(arr, 0.0, fn(acc, a) {
-          // Compute (a - mean)^n
-          case float.power(a -. m1, int.to_float(n)) {
-            Error(_) -> Error(Nil)
-            // Error during power calculation
-            Ok(value) -> Ok(acc +. value)
-          }
-        })
-
-      // Finalize the result by dividing by the number of elements
-      case result {
-        Error(_) -> Error(Nil)
-        // Error during accumulation
-        Ok(value) -> Ok(value /. int.to_float(list.length(arr)))
-      }
+      let assert Ok(center) = centered_mean(arr)
+      centered_moment(arr, center, n)
     }
     // Negative moments or invalid input
     _, _ -> Error(Nil)
@@ -3612,9 +3815,82 @@ pub fn moment(arr: List(Float), n: Int) -> Result(Float, Nil) {
 /// </details>
 ///
 pub fn mean(arr: List(Float)) -> Result(Float, Nil) {
-  case arr {
-    [] -> Error(Nil)
-    _ -> Ok(float.sum(arr) /. int.to_float(list.length(arr)))
+  case centered_mean(arr) {
+    Error(Nil) -> Error(Nil)
+    Ok(CenteredMean(_, origin, offset)) -> Ok(origin +. offset)
+  }
+}
+
+/// Calculate the weighted arithmetic mean of the elements in a list of
+/// `#(value, weight)` pairs:
+///
+/// \\[
+/// \bar{x}\_w = \frac{\sum\_{i=1}\^{n} w\_i x\_i}{\sum\_{i=1}\^{n} w\_i}
+/// \\]
+///
+/// Weights do not need to sum to one. Values with a weight of zero are ignored.
+/// This function returns an error for an empty list, negative weights, or when
+/// all weights are zero.
+///
+/// <details>
+/// <summary>Examples</summary>
+///
+/// ```gleam
+/// import gleeunit/should
+/// import gleam_community/maths
+///
+/// pub fn example() {
+///   []
+///   |> maths.mean_with_weights()
+///   |> should.be_error()
+///
+///   [#(1.0, 1.0), #(3.0, 3.0)]
+///   |> maths.mean_with_weights()
+///   |> should.equal(Ok(2.5))
+///
+///   [#(2.0, 1.0), #(100.0, 0.0)]
+///   |> maths.mean_with_weights()
+///   |> should.equal(Ok(2.0))
+/// }
+/// ```
+///
+/// </details>
+///
+pub fn mean_with_weights(arr: List(#(Float, Float))) -> Result(Float, Nil) {
+  let zero = CompensatedSum(0.0, 0.0)
+  let summary =
+    list.try_fold(arr, #(False, 0.0, 0.0, zero), fn(acc, pair) {
+      let #(has_value, minimum, maximum, weights) = acc
+      let #(value, weight) = pair
+      case weight {
+        weight if weight <. 0.0 -> Error(Nil)
+        weight if weight <=. 0.0 -> Ok(acc)
+        _ -> {
+          let #(minimum, maximum) = case has_value {
+            True -> #(float.min(minimum, value), float.max(maximum, value))
+            False -> #(value, value)
+          }
+          Ok(#(True, minimum, maximum, compensated_add(weights, weight)))
+        }
+      }
+    })
+
+  case summary {
+    Ok(#(True, minimum, maximum, weights)) -> {
+      // Start at the endpoint nearest zero, or zero for mixed signs. A midpoint
+      // can hide a small mean when most of the weight is on one endpoint.
+      let origin = float.clamp(0.0, minimum, maximum)
+      let sum =
+        list.fold(arr, zero, fn(acc, pair) {
+          case pair.1 {
+            // Ignore zero-weighted values when choosing the origin and summing.
+            weight if weight <=. 0.0 -> acc
+            weight -> compensated_add(acc, { pair.0 -. origin } *. weight)
+          }
+        })
+      Ok(origin +. compensated_total(sum) /. compensated_total(weights))
+    }
+    _ -> Error(Nil)
   }
 }
 
@@ -3670,7 +3946,7 @@ pub fn harmonic_mean(arr: List(Float)) -> Result(Float, Nil) {
           let #(reciprocal_sum, has_zero, count) = acc
           case a {
             a if a <. 0.0 -> Error(Nil)
-            0.0 -> Ok(#(reciprocal_sum, True, count + 1))
+            a if a <=. 0.0 -> Ok(#(reciprocal_sum, True, count + 1))
             _ if has_zero -> Ok(#(reciprocal_sum, True, count + 1))
             _ -> Ok(#(reciprocal_sum +. 1.0 /. a, False, count + 1))
           }
@@ -3739,7 +4015,7 @@ pub fn geometric_mean(arr: List(Float)) -> Result(Float, Nil) {
           let #(product, has_zero, count) = acc
           case a {
             a if a <. 0.0 -> Error(Nil)
-            0.0 -> Ok(#(product, True, count + 1))
+            a if a <=. 0.0 -> Ok(#(product, True, count + 1))
             _ if has_zero -> Ok(#(product, True, count + 1))
             _ -> Ok(#(product *. a, False, count + 1))
           }
@@ -3813,6 +4089,146 @@ fn do_median(
   }
 }
 
+// Neumaier summation retains small contributions even when a later term
+// cancels the running sum. Unlike naive summation, it handles either ordering
+// of the larger and smaller addends.
+type CompensatedSum {
+  CompensatedSum(sum: Float, correction: Float)
+}
+
+fn compensated_add(acc: CompensatedSum, value: Float) -> CompensatedSum {
+  let CompensatedSum(sum, correction) = acc
+  let next = sum +. value
+  let error = case float.absolute_value(sum) >=. float.absolute_value(value) {
+    True -> { sum -. next } +. value
+    False -> { value -. next } +. sum
+  }
+  CompensatedSum(next, correction +. error)
+}
+
+fn compensated_total(acc: CompensatedSum) -> Float {
+  acc.sum +. acc.correction
+}
+
+// Keep the mean split. Reconstructing origin + offset before subtraction can
+// lose the entire spread of samples separated by only one representable step.
+type CenteredMean {
+  CenteredMean(count: Int, origin: Float, offset: Float)
+}
+
+fn centering_origin(minimum: Float, maximum: Float) -> Float {
+  case minimum <=. 0.0 && maximum >=. 0.0 {
+    // Keep cancellation between mixed-sign samples intact instead of rounding
+    // their small contributions away while translating by a nonzero midpoint.
+    True -> 0.0
+    False -> minimum /. 2.0 +. maximum /. 2.0
+  }
+}
+
+fn centered_mean(arr: List(Float)) -> Result(CenteredMean, Nil) {
+  case arr {
+    [] -> Error(Nil)
+    [first, ..rest] -> {
+      let #(count, minimum, maximum) =
+        list.fold(rest, #(1, first, first), fn(acc, value) {
+          let #(count, minimum, maximum) = acc
+          #(count + 1, float.min(minimum, value), float.max(maximum, value))
+        })
+      let origin = centering_origin(minimum, maximum)
+      let sum =
+        list.fold(arr, CompensatedSum(0.0, 0.0), fn(acc, value) {
+          compensated_add(acc, value -. origin)
+        })
+      Ok(CenteredMean(
+        count,
+        origin,
+        compensated_total(sum) /. int.to_float(count),
+      ))
+    }
+  }
+}
+
+fn centered_deviation(center: CenteredMean, value: Float) -> Float {
+  { value -. center.origin } -. center.offset
+}
+
+fn centered_squared_deviations(
+  arr: List(Float),
+  center: CenteredMean,
+) -> Float {
+  list.fold(arr, CompensatedSum(0.0, 0.0), fn(acc, value) {
+    let deviation = centered_deviation(center, value)
+    compensated_add(acc, deviation *. deviation)
+  })
+  |> compensated_total()
+}
+
+fn centered_variance(
+  arr: List(Float),
+  ddof: Int,
+) -> Result(#(CenteredMean, Float), Nil) {
+  use <- bool.guard(ddof < 0, Error(Nil))
+  case centered_mean(arr) {
+    Ok(center) if center.count > ddof -> {
+      let variance =
+        centered_squared_deviations(arr, center)
+        /. int.to_float(center.count - ddof)
+      Ok(#(center, variance))
+    }
+    _ -> Error(Nil)
+  }
+}
+
+fn centered_moment(
+  arr: List(Float),
+  center: CenteredMean,
+  n: Int,
+) -> Result(Float, Nil) {
+  let sum =
+    list.try_fold(arr, CompensatedSum(0.0, 0.0), fn(acc, value) {
+      case float.power(centered_deviation(center, value), int.to_float(n)) {
+        Error(Nil) -> Error(Nil)
+        Ok(power) -> Ok(compensated_add(acc, power))
+      }
+    })
+  case sum {
+    Error(Nil) -> Error(Nil)
+    Ok(sum) -> Ok(compensated_total(sum) /. int.to_float(center.count))
+  }
+}
+
+// Calculate the second and requested higher moments together. Keep separate
+// compensated sums so each moment is accumulated in the original order.
+fn centered_moments(
+  arr: List(Float),
+  center: CenteredMean,
+  n: Int,
+) -> Result(#(Float, Float), Nil) {
+  let zero = CompensatedSum(0.0, 0.0)
+  let sums =
+    list.try_fold(arr, #(zero, zero), fn(acc, value) {
+      let deviation = centered_deviation(center, value)
+      case
+        float.power(deviation, 2.0),
+        float.power(deviation, int.to_float(n))
+      {
+        Ok(second), Ok(higher) ->
+          Ok(#(compensated_add(acc.0, second), compensated_add(acc.1, higher)))
+        _, _ -> Error(Nil)
+      }
+    })
+  case sums {
+    Ok(#(second, higher)) -> {
+      let count = int.to_float(center.count)
+      Ok(#(
+        compensated_total(second) /. count,
+        compensated_total(higher) /. count,
+      ))
+    }
+    Error(Nil) -> Error(Nil)
+  }
+}
+
 /// Calculate the sample variance of the elements in a list:
 ///
 /// \\[
@@ -3850,29 +4266,9 @@ fn do_median(
 /// </details>
 ///
 pub fn variance(arr: List(Float), ddof: Int) -> Result(Float, Nil) {
-  let length = list.length(arr)
-  case length {
-    0 -> Error(Nil)
-    // Invalid degrees of freedom
-    _ if ddof < 0 -> Error(Nil)
-    // Insufficient data points for the given degrees of freedom
-    _ if length <= ddof -> Error(Nil)
-    // Valid input
-    _ -> {
-      // This assertion is safe because `arr` is non-empty.
-      let assert Ok(mean) = mean(arr)
-      Ok(
-        list.map(arr, fn(element) {
-          // This assertion is safe because the exponent is a positive integer.
-          let assert Ok(result) = float.power(element -. mean, 2.0)
-          result
-        })
-        |> float.sum()
-        |> fn(element) {
-          element /. { int.to_float(list.length(arr)) -. int.to_float(ddof) }
-        },
-      )
-    }
+  case centered_variance(arr, ddof) {
+    Ok(#(_, variance)) -> Ok(variance)
+    Error(Nil) -> Error(Nil)
   }
 }
 
@@ -3884,7 +4280,8 @@ pub fn variance(arr: List(Float), ddof: Int) -> Result(Float, Nil) {
 /// In the formula, \\(n\\) is the sample size (the length of the list) and \\(x_i\\)
 /// is the sample point in the input list indexed by \\(i\\).
 /// Furthermore, \\(\bar{x}\\) is the sample mean and \\(d\\) is the "Delta
-/// Degrees of Freedom", and is typically set to \\(d = 1\\), which gives an unbiased estimate.
+/// Degrees of Freedom", and is typically set to \\(d = 1\\). This makes the
+/// corresponding sample variance unbiased, but not generally its square root.
 /// This function returns `Error(Nil)` for empty input, negative \\(d\\), or when
 /// \\(n \le d\\), because the denominator is not positive.
 ///
@@ -3912,28 +4309,17 @@ pub fn variance(arr: List(Float), ddof: Int) -> Result(Float, Nil) {
 /// </details>
 ///
 pub fn standard_deviation(arr: List(Float), ddof: Int) -> Result(Float, Nil) {
-  let length = list.length(arr)
-  case length {
-    0 -> Error(Nil)
-    // Invalid degrees of freedom
-    _ if ddof < 0 -> Error(Nil)
-    // Insufficient data points for the given degrees of freedom
-    _ if length <= ddof -> Error(Nil)
-    // Valid input
-    _ -> {
-      // This assertion is safe because `arr` and `ddof` have already been
-      // checked against `variance`'s invalid inputs.
-      let assert Ok(variance) = variance(arr, ddof)
-      float.square_root(variance)
-    }
+  case variance(arr, ddof) {
+    Ok(value) -> float.square_root(value)
+    Error(Nil) -> Error(Nil)
   }
 }
 
 /// Calculate the excess kurtosis of a list of elements using Fisher's
 /// definition.
 ///
-/// This function returns an error for an empty list, fewer than four values, or
-/// a list with zero variance, because kurtosis is undefined in those cases.
+/// This API requires at least four values and returns an error for shorter
+/// lists. It also returns an error for zero variance, where kurtosis is undefined.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -3948,7 +4334,7 @@ pub fn standard_deviation(arr: List(Float), ddof: Int) -> Result(Float, Nil) {
 ///   |> maths.kurtosis()
 ///   |> should.be_error()
 ///
-///   // To calculate kurtosis at least four values are needed
+///   // This API requires at least four values
 ///   [1.0, 2.0, 3.0]
 ///   |> maths.kurtosis()
 ///   |> should.be_error()
@@ -3967,27 +4353,27 @@ pub fn standard_deviation(arr: List(Float), ddof: Int) -> Result(Float, Nil) {
 /// </details>
 ///
 pub fn kurtosis(arr: List(Float)) -> Result(Float, Nil) {
-  case list.length(arr) < 4 {
-    True -> Error(Nil)
-    False -> {
-      case moment(arr, 2), moment(arr, 4) {
-        Ok(m2), Ok(m4) if m2 != 0.0 -> {
+  case centered_mean(arr) {
+    Ok(center) if center.count >= 4 -> {
+      case centered_moments(arr, center, 4) {
+        Ok(#(m2, m4)) if m2 != 0.0 -> {
           case float.power(m2, 2.0) {
             Ok(value) -> Ok(m4 /. value -. 3.0)
             Error(Nil) -> Error(Nil)
           }
         }
-        _, _ -> Error(Nil)
+        _ -> Error(Nil)
       }
     }
+    _ -> Error(Nil)
   }
 }
 
 /// Calculate the skewness of a list of elements using the unadjusted
 /// Fisher-Pearson coefficient of skewness.
 ///
-/// This function returns an error for an empty list, fewer than three values, or
-/// a list with zero variance, because skewness is undefined in those cases.
+/// This API requires at least three values and returns an error for shorter
+/// lists. It also returns an error for zero variance, where skewness is undefined.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -4002,7 +4388,7 @@ pub fn kurtosis(arr: List(Float)) -> Result(Float, Nil) {
 ///   |> maths.skewness()
 ///   |> should.be_error()
 ///
-///   // To calculate skewness at least three values are needed
+///   // This API requires at least three values
 ///   [1.0, 2.0, 3.0]
 ///   |> maths.skewness()
 ///   |> should.equal(Ok(0.0))
@@ -4021,27 +4407,31 @@ pub fn kurtosis(arr: List(Float)) -> Result(Float, Nil) {
 /// </details>
 ///
 pub fn skewness(arr: List(Float)) -> Result(Float, Nil) {
-  case list.length(arr) < 3 {
-    True -> Error(Nil)
-    False -> {
-      case moment(arr, 2), moment(arr, 3) {
-        Ok(m2), Ok(m3) if m2 != 0.0 -> {
+  case centered_mean(arr) {
+    Ok(center) if center.count >= 3 -> {
+      case centered_moments(arr, center, 3) {
+        Ok(#(m2, m3)) if m2 != 0.0 -> {
           case float.power(m2, 1.5) {
             Ok(value) -> Ok(m3 /. value)
             Error(Nil) -> Error(Nil)
           }
         }
-        _, _ -> Error(Nil)
+        _ -> Error(Nil)
       }
     }
+    _ -> Error(Nil)
   }
 }
 
-/// Calculate the nth percentile of the elements in a list using
-/// linear interpolation between closest ranks.
+/// Calculate the nth percentile of the elements in a list.
+///
+/// The values are sorted, then the result is found by linearly interpolating
+/// between the values at either side of the zero-based rank
+/// \\(\frac{(m - 1)n}{100}\\), where \\(m\\) is the length of the list.
 ///
 /// The percentile `n` must be between `0` and `100` inclusive. Values outside
-/// this range return an error.
+/// this range and empty lists return an error. Use [`quantile`](#quantile) to
+/// calculate percentiles that are not whole numbers, such as the 97.5th percentile.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -4066,33 +4456,94 @@ pub fn skewness(arr: List(Float)) -> Result(Float, Nil) {
 /// </details>
 ///
 pub fn percentile(arr: List(Float), n: Int) -> Result(Float, Nil) {
-  case arr, n {
+  case n >= 0 && n <= 100 {
+    True -> quantile(arr, int.to_float(n) /. 100.0)
+    False -> Error(Nil)
+  }
+}
+
+/// Calculate the quantile of the elements in a list.
+///
+/// The values are sorted, then the result is found by linearly interpolating
+/// between the values at either side of the zero-based rank \\((m - 1)q\\),
+/// where \\(m\\) is the length of the list.
+/// For example, \\(q = 0.975\\) gives the 97.5th percentile.
+///
+/// The quantile `q` must be between `0.0` and `1.0` inclusive. Values outside
+/// this range and empty lists return an error. The endpoints return the smallest
+/// and largest values, respectively. A list with one value returns that value.
+///
+/// <details>
+/// <summary>Examples</summary>
+///
+/// ```gleam
+/// import gleeunit/should
+/// import gleam_community/maths
+///
+/// pub fn example() {
+///   // An empty list returns an error
+///   []
+///   |> maths.quantile(0.5)
+///   |> should.be_error()
+///
+///   // Calculate the 97.5th percentile
+///   [0.0, 10.0, 20.0, 30.0, 40.0]
+///   |> maths.quantile(0.975)
+///   |> should.equal(Ok(39.0))
+///
+///   // Calculate the median
+///   [4.0, 1.0, 3.0, 2.0]
+///   |> maths.quantile(0.5)
+///   |> should.equal(Ok(2.5))
+/// }
+/// ```
+///
+/// </details>
+///
+pub fn quantile(arr: List(Float), q: Float) -> Result(Float, Nil) {
+  case arr, q {
     // Handle the special case when the given list is empty
     [], _ -> Error(Nil)
-    // Percentiles are only defined for values from 0 through 100
-    _, n if n < 0 -> Error(Nil)
-    _, n if n > 100 -> Error(Nil)
+    _, q if q <. 0.0 || q >. 1.0 -> Error(Nil)
     // Handle the special case when the given list contains only a single element
     [element], _ -> Ok(element)
-    _, n if n == 0 -> list.first(list.sort(arr, float.compare))
-    _, n if n == 100 -> list.last(list.sort(arr, float.compare))
-    _, n if n > 0 && n < 100 -> {
-      // Calculate the rank of the nth percentile
-      let r: Float =
-        int.to_float(n) /. 100.0 *. int.to_float(list.length(arr) - 1)
+    _, q if q >=. 0.0 && q <=. 1.0 ->
+      quantile_from_sorted(list.sort(arr, float.compare), list.length(arr), q)
+    _, _ -> Error(Nil)
+  }
+}
+
+// The callers pass a sorted list, its length, and a quantile between 0 and 1.
+fn quantile_from_sorted(
+  sorted: List(Float),
+  length: Int,
+  q: Float,
+) -> Result(Float, Nil) {
+  case sorted, q {
+    [], _ -> Error(Nil)
+    [element], _ -> Ok(element)
+    _, _ if q <=. 0.0 -> list.first(sorted)
+    _, 1.0 -> list.last(sorted)
+    _, _ -> {
+      // Calculate the rank of the quantile
+      let r: Float = q *. int.to_float(length - 1)
       let f: Int = float.truncate(r)
-      let sorted_arr = list.drop(list.sort(arr, float.compare), f)
-      // Directly extract the lower and upper values. Theoretically, an error value
-      // will not be returned as the largest index in the array that is accessed will
-      // be the length of the array - 1 (last element).
-      case list.take(sorted_arr, 2) {
-        [lower, upper] -> {
-          Ok(lower +. { upper -. lower } *. { r -. int.to_float(f) })
+      case list.drop(sorted, f) {
+        [lower, upper, ..] -> {
+          let fraction = r -. int.to_float(f)
+          case fraction {
+            // At a midpoint across zero, add first to keep the small remainder.
+            0.5 if lower <. 0.0 && upper >. 0.0 -> Ok({ lower +. upper } /. 2.0)
+            // Otherwise calculate from the closer endpoint to keep small results.
+            _ if fraction >=. 0.5 ->
+              Ok(upper -. { upper -. lower } *. { 1.0 -. fraction })
+            _ -> Ok(lower +. { upper -. lower } *. fraction)
+          }
         }
+        [last] -> Ok(last)
         _ -> Error(Nil)
       }
     }
-    _, _ -> Error(Nil)
   }
 }
 
@@ -4127,31 +4578,30 @@ pub fn percentile(arr: List(Float), n: Int) -> Result(Float, Nil) {
 /// </details>
 ///
 pub fn zscore(arr: List(Float), ddof: Int) -> Result(List(Float), Nil) {
-  let length = list.length(arr)
-  case length {
-    0 -> Error(Nil)
-    // Invalid degrees of freedom
-    _ if ddof < 0 -> Error(Nil)
-    // Insufficient data points for the given degrees of freedom
-    _ if length <= ddof -> Error(Nil)
-    // Valid input
-    _ -> {
-      case mean(arr), standard_deviation(arr, ddof) {
-        // The mean and standard deviation have been successfully computed
-        Ok(mean), Ok(stdev) if stdev != 0.0 ->
-          Ok(list.map(arr, fn(a) -> Float { { a -. mean } /. stdev }))
-        // The standard deviation is zero (e.g., all elements are identical)
-        _, _ -> Error(Nil)
+  case centered_variance(arr, ddof) {
+    Ok(#(center, variance)) -> {
+      case float.square_root(variance) {
+        Ok(stdev) if stdev != 0.0 ->
+          Ok(
+            list.map(arr, fn(value) {
+              centered_deviation(center, value) /. stdev
+            }),
+          )
+        _ -> Error(Nil)
       }
     }
+    _ -> Error(Nil)
   }
 }
 
 /// Calculate the first, second, and third quartiles of the elements in a list.
 ///
-/// The returned tuple is `#(q1, q2, q3)`. The values are computed using
-/// `percentile(arr, 25)`, `percentile(arr, 50)`, and `percentile(arr, 75)`, so
-/// this function uses the same linear interpolation method as `percentile`.
+/// The returned tuple is `#(q1, q2, q3)`. The values use the same linear
+/// interpolation as [`percentile(arr, 25)`](#percentile),
+/// [`percentile(arr, 50)`](#percentile), and [`percentile(arr, 75)`](#percentile).
+/// The input is sorted once for all three quartiles.
+///
+/// This function returns an error for an empty list.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -4176,7 +4626,13 @@ pub fn zscore(arr: List(Float), ddof: Int) -> Result(List(Float), Nil) {
 /// </details>
 ///
 pub fn quartiles(arr: List(Float)) -> Result(#(Float, Float, Float), Nil) {
-  case percentile(arr, 25), percentile(arr, 50), percentile(arr, 75) {
+  let sorted = list.sort(arr, float.compare)
+  let length = list.length(arr)
+  case
+    quantile_from_sorted(sorted, length, 0.25),
+    quantile_from_sorted(sorted, length, 0.5),
+    quantile_from_sorted(sorted, length, 0.75)
+  {
     Ok(q1), Ok(q2), Ok(q3) -> Ok(#(q1, q2, q3))
     _, _, _ -> Error(Nil)
   }
@@ -4185,7 +4641,9 @@ pub fn quartiles(arr: List(Float)) -> Result(#(Float, Float, Float), Nil) {
 /// Calculate the interquartile range (IQR) of the elements in a list.
 ///
 /// The IQR is calculated as the difference between the third and first
-/// quartiles returned by `quartiles(arr)`.
+/// quartiles returned by [`quartiles(arr)`](#quartiles).
+///
+/// This function returns an error for an empty list.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -4210,9 +4668,105 @@ pub fn quartiles(arr: List(Float)) -> Result(#(Float, Float, Float), Nil) {
 /// </details>
 ///
 pub fn interquartile_range(arr: List(Float)) -> Result(Float, Nil) {
-  case quartiles(arr) {
-    Ok(#(q1, _, q3)) -> Ok(q3 -. q1)
-    Error(Nil) -> Error(Nil)
+  let sorted = list.sort(arr, float.compare)
+  let length = list.length(arr)
+  case
+    quantile_from_sorted(sorted, length, 0.25),
+    quantile_from_sorted(sorted, length, 0.75)
+  {
+    Ok(q1), Ok(q3) -> Ok(q3 -. q1)
+    _, _ -> Error(Nil)
+  }
+}
+
+fn centered_pair_means(
+  arr: List(#(Float, Float)),
+) -> Result(#(CenteredMean, CenteredMean), Nil) {
+  case arr {
+    [] -> Error(Nil)
+    [#(first_x, first_y), ..rest] -> {
+      let #(count, min_x, max_x, min_y, max_y) =
+        list.fold(rest, #(1, first_x, first_x, first_y, first_y), fn(acc, pair) {
+          let #(count, min_x, max_x, min_y, max_y) = acc
+          let #(x, y) = pair
+          #(
+            count + 1,
+            float.min(min_x, x),
+            float.max(max_x, x),
+            float.min(min_y, y),
+            float.max(max_y, y),
+          )
+        })
+      let origin_x = centering_origin(min_x, max_x)
+      let origin_y = centering_origin(min_y, max_y)
+      let zero = CompensatedSum(0.0, 0.0)
+      let #(sum_x, sum_y) =
+        list.fold(arr, #(zero, zero), fn(acc, pair) {
+          #(
+            compensated_add(acc.0, pair.0 -. origin_x),
+            compensated_add(acc.1, pair.1 -. origin_y),
+          )
+        })
+      let count_float = int.to_float(count)
+      Ok(#(
+        CenteredMean(count, origin_x, compensated_total(sum_x) /. count_float),
+        CenteredMean(count, origin_y, compensated_total(sum_y) /. count_float),
+      ))
+    }
+  }
+}
+
+/// Calculate the covariance of the elements in a list of `#(x, y)` pairs:
+///
+/// \\[
+/// \operatorname{cov}(x, y) = \frac{1}{n - d}
+/// \sum_{i=1}^{n} (x_i - \bar{x})(y_i - \bar{y})
+/// \\]
+///
+/// In the formula, \\(n\\) is the number of pairs and \\(d\\) is the "Delta
+/// Degrees of Freedom". Set `ddof` to `0` for population covariance, or `1` for
+/// sample covariance. The function returns an error for an empty list, negative
+/// `ddof`, or when the number of pairs is less than or equal to `ddof`.
+///
+/// If either sample is constant, the covariance is zero, provided `ddof` is valid.
+///
+/// <details>
+/// <summary>Examples</summary>
+///
+/// ```gleam
+/// import gleeunit/should
+/// import gleam_community/maths
+///
+/// pub fn example() {
+///   []
+///   |> maths.covariance(1)
+///   |> should.be_error()
+///
+///   [#(1.0, 2.0), #(2.0, 4.0), #(3.0, 6.0)]
+///   |> maths.covariance(1)
+///   |> should.equal(Ok(2.0))
+///
+///   [#(1.0, 3.0), #(3.0, 1.0)]
+///   |> maths.covariance(0)
+///   |> should.equal(Ok(-1.0))
+/// }
+/// ```
+///
+/// </details>
+///
+pub fn covariance(arr: List(#(Float, Float)), ddof: Int) -> Result(Float, Nil) {
+  use <- bool.guard(ddof < 0, Error(Nil))
+  case centered_pair_means(arr) {
+    Ok(#(center_x, center_y)) if center_x.count > ddof -> {
+      let sum =
+        list.fold(arr, CompensatedSum(0.0, 0.0), fn(acc, pair) {
+          let dx = centered_deviation(center_x, pair.0)
+          let dy = centered_deviation(center_y, pair.1)
+          compensated_add(acc, dx *. dy)
+        })
+      Ok(compensated_total(sum) /. int.to_float(center_x.count - ddof))
+    }
+    _ -> Error(Nil)
   }
 }
 
@@ -4228,6 +4782,8 @@ pub fn interquartile_range(arr: List(Float)) -> Result(Float, Nil) {
 /// In the formula, \\(n\\) is the sample size (the length of the input lists),
 /// \\(x_i\\), \\(y_i\\) are the corresponding sample points indexed by \\(i\\) and
 /// \\(\bar{x}\\), \\(\bar{y}\\) are the sample means.
+///
+/// The input is supplied as a list of `#(x, y)` pairs.
 ///
 /// This function returns an error if there are fewer than 2 pairs, or if either
 /// sample has zero variance, because the correlation is undefined in those cases.
@@ -4280,30 +4836,32 @@ pub fn interquartile_range(arr: List(Float)) -> Result(Float, Nil) {
 /// </details>
 ///
 pub fn correlation(arr: List(#(Float, Float))) -> Result(Float, Nil) {
-  let length = list.length(arr)
-  case length >= 2 {
-    False -> Error(Nil)
-    True -> {
-      let #(xarr, yarr) = list.unzip(arr)
-      // These assertions are safe because the input length is at least two.
-      let assert Ok(xmean) = mean(xarr)
-      let assert Ok(ymean) = mean(yarr)
-      let a =
-        list.map(arr, fn(tuple) -> Float {
-          { tuple.0 -. xmean } *. { tuple.1 -. ymean }
+  case centered_pair_means(arr) {
+    Ok(#(center_x, center_y)) if center_x.count >= 2 -> {
+      let zero = CompensatedSum(0.0, 0.0)
+      let #(co_moment, m2_x, m2_y) =
+        list.fold(arr, #(zero, zero, zero), fn(acc, pair) {
+          let dx = centered_deviation(center_x, pair.0)
+          let dy = centered_deviation(center_y, pair.1)
+          #(
+            compensated_add(acc.0, dx *. dy),
+            compensated_add(acc.1, dx *. dx),
+            compensated_add(acc.2, dy *. dy),
+          )
         })
-        |> float.sum()
-      let b =
-        list.map(xarr, fn(x) { { x -. xmean } *. { x -. xmean } })
-        |> float.sum()
-      let c =
-        list.map(yarr, fn(y: Float) { { y -. ymean } *. { y -. ymean } })
-        |> float.sum()
-      // This assertion is safe because the argument is the product of two sums
-      // of squared differences, so it is non-negative.
-      let assert Ok(value) = float.square_root(b *. c)
-      divide_or_error(a, value)
+      let m2_x = compensated_total(m2_x)
+      let m2_y = compensated_total(m2_y)
+      // These sums of squares are non-negative. Centered accumulation avoids
+      // spurious zero variance and asymmetric covariance for nearby samples.
+      let assert Ok(value) = float.square_root(m2_x *. m2_y)
+      case divide_or_error(compensated_total(co_moment), value) {
+        Error(Nil) -> Error(Nil)
+        // A final rounding step can still put a perfect correlation a few
+        // ulps outside its mathematical range.
+        Ok(correlation) -> Ok(float.clamp(correlation, -1.0, 1.0))
+      }
     }
+    _ -> Error(Nil)
   }
 }
 
@@ -4422,8 +4980,10 @@ pub fn sorensen_dice_coefficient(
 /// - \\(\alpha\\) and \\(\beta\\) are parameters that weight the relative importance
 /// of the elements unique to \\(X\\) and \\(Y\\)
 ///
-/// The Tversky index reduces to the Jaccard index when \\(\alpha = \beta = 1\\) and
-/// to the Sørensen-Dice coefficient when \\(\alpha = \beta = 0.5\\). With the
+/// The Tversky index reduces to the [Jaccard index](#jaccard_index) when
+/// \\(\alpha = \beta = 1\\) and to the
+/// [Sørensen-Dice coefficient](#sorensen_dice_coefficient) when
+/// \\(\alpha = \beta = 0.5\\). With the
 /// non-negative parameters accepted by this function, the result lies in
 /// \\([0, 1]\\). The index equals 0 when there is no intersection between the two
 /// sets, indicating no similarity.
@@ -4542,7 +5102,7 @@ pub fn overlap_coefficient(
 }
 
 /// Calculate the cosine similarity between two lists (representing
-/// vectors):
+/// vectors), supplied as a list of `#(x, y)` pairs:
 ///
 /// \\[
 /// \frac{\sum_{i=1}\^n  x_i \cdot y_i}
@@ -4610,7 +5170,7 @@ pub fn cosine_similarity(arr: List(#(Float, Float))) -> Result(Float, Nil) {
 }
 
 /// Calculate the weighted cosine similarity between two lists (representing
-/// vectors):
+/// vectors), supplied as a list of `#(x, y, weight)` tuples:
 ///
 /// \\[
 /// \frac{\sum_{i=1}\^n w_{i} \cdot x_i \cdot y_i}
@@ -4622,7 +5182,7 @@ pub fn cosine_similarity(arr: List(#(Float, Float))) -> Result(Float, Nil) {
 ///
 /// In the formula, \\(n\\) is the length of the two lists and \\(x_i\\), \\(y_i\\) are
 /// the values in the respective input lists indexed by \\(i\\), while the
-/// \\(w_i >= 0\\) are corresponding non-negative weights.
+/// \\(w_i \ge 0\\) are corresponding non-negative weights.
 ///
 /// The cosine similarity provides a value between -1 and 1, where 1 means the
 /// vectors are in the same direction, -1 means they are in exactly opposite
@@ -4701,7 +5261,8 @@ pub fn cosine_similarity_with_weights(
   }
 }
 
-/// Calculate the Canberra distance between two lists:
+/// Calculate the Canberra distance between two lists, supplied as a list of
+/// `#(x, y)` pairs:
 ///
 /// \\[
 /// \sum_{i=1}^n \frac{\left| x_i - y_i \right|}
@@ -4757,7 +5318,8 @@ fn canberra_term(numerator: Float, denominator: Float) -> Float {
   }
 }
 
-/// Calculate the weighted Canberra distance between two lists:
+/// Calculate the weighted Canberra distance between two lists, supplied as a
+/// list of `#(x, y, weight)` tuples:
 ///
 /// \\[
 /// \sum_{i=1}\^n w_{i} \cdot \frac{\left| x_i - y_i \right|}
@@ -4766,7 +5328,7 @@ fn canberra_term(numerator: Float, denominator: Float) -> Float {
 ///
 /// In the formula, \\(n\\) is the length of the two lists, and \\(x_i, y_i\\) are the
 /// values in the respective input lists indexed by \\(i\\), while the
-/// \\(w_i >= 0\\) are corresponding non-negative weights.
+/// \\(w_i \ge 0\\) are corresponding non-negative weights.
 ///
 /// This function returns an error for an empty list or negative weights. Terms
 /// where both coordinates are zero contribute `0.0`, matching the conventional
@@ -4816,7 +5378,8 @@ pub fn canberra_distance_with_weights(
   }
 }
 
-/// Calculate the Bray-Curtis distance between two lists:
+/// Calculate the Bray-Curtis distance between two lists, supplied as a list of
+/// `#(x, y)` pairs:
 ///
 /// \\[
 /// \frac{\sum_{i=1}^n  \left| x_i - y_i \right|}
@@ -4869,7 +5432,8 @@ pub fn braycurtis_distance(arr: List(#(Float, Float))) -> Result(Float, Nil) {
   }
 }
 
-/// Calculate the weighted Bray-Curtis distance between two lists:
+/// Calculate the weighted Bray-Curtis distance between two lists, supplied as a
+/// list of `#(x, y, weight)` tuples:
 ///
 /// \\[
 /// \frac{\sum_{i=1}^n w_{i} \cdot \left| x_i - y_i \right|}
@@ -4878,10 +5442,10 @@ pub fn braycurtis_distance(arr: List(#(Float, Float))) -> Result(Float, Nil) {
 ///
 /// In the formula, \\(n\\) is the length of the two lists, and \\(x_i, y_i\\) are the values
 /// in the respective input lists indexed by \\(i\\), while the
-/// \\(w_i >= 0\\) are corresponding non-negative weights.
+/// \\(w_i \ge 0\\) are corresponding non-negative weights.
 ///
-/// The Bray-Curtis distance is in the range \\([0, 1]\\) if all entries \\(x_i, y_i\\) are
-/// positive and \\(w_i = 1.0\\;\forall i=1...n\\).
+/// The Bray-Curtis distance is in the range \\([0, 1]\\) when the entries
+/// \\(x_i, y_i\\) and weights are non-negative, and the denominator is positive.
 ///
 /// This function returns an error for an empty list, negative weights, or when
 /// the denominator is zero, because the distance is undefined in that case.
@@ -5364,6 +5928,9 @@ pub fn is_between(x: Float, lower: Float, upper: Float) -> Bool {
 /// A function that tests whether a given integer \\(n \in \mathbb{Z}\\) is divisible by another
 /// integer \\(d \in \mathbb{Z}\\), such that \\(n \mod d = 0\\).
 ///
+/// Divisibility by `0` is undefined, so this function returns `False` when
+/// \\(d = 0\\).
+///
 /// <details>
 /// <summary>Details</summary>
 ///
@@ -5371,9 +5938,6 @@ pub fn is_between(x: Float, lower: Float, upper: Float) -> Bool {
 ///
 /// - \\(n = 10\\) is divisible by \\(d = 2\\) because \\(10 \mod 2 = 0\\).
 /// - \\(n = 7\\) is not divisible by \\(d = 3\\) because \\(7 \mod 3 \neq 0\\).
-///
-/// Divisibility by `0` is undefined, so this function returns `False` when
-/// \\(d = 0\\).
 ///
 /// </details>
 ///
@@ -5405,6 +5969,9 @@ pub fn is_divisible(n: Int, d: Int) -> Bool {
 /// A function that tests whether a given integer \\(m \in \mathbb{Z}\\) is a multiple of another
 /// integer \\(k \in \mathbb{Z}\\), such that \\(m = k \cdot q\\), with \\(q \in \mathbb{Z}\\).
 ///
+/// Multiples of `0` are undefined in this predicate, so this function returns
+/// `False` when \\(k = 0\\).
+///
 /// <details>
 /// <summary>Details</summary>
 ///
@@ -5412,9 +5979,6 @@ pub fn is_divisible(n: Int, d: Int) -> Bool {
 ///   - \\(m = 15\\) is a multiple of \\(k = 5\\) because \\(15 = 5 \cdot 3\\).
 ///   - \\(m = 14\\) is not a multiple of \\(k = 5\\) because \\(\frac{14}{5}\\) does not yield an
 /// integer quotient.
-///
-/// Multiples of `0` are undefined in this predicate, so this function returns
-/// `False` when \\(k = 0\\).
 ///
 /// </details>
 ///
@@ -5449,7 +6013,7 @@ pub fn is_multiple(m: Int, k: Int) -> Bool {
 /// \text{B}(x, y) = \frac{\Gamma(x) \cdot \Gamma(y)}{\Gamma(x + y)}
 /// \\]
 ///
-/// The beta function is evaluated through the gamma function. The function
+/// The beta function is evaluated through the [gamma function](#gamma). The function
 /// returns `Error(Nil)` if \\(x\\), \\(y\\), or \\(x + y\\) is `0` or a negative
 /// integer, since the gamma function is undefined at those values.
 ///
@@ -5471,33 +6035,74 @@ pub fn beta(x: Float, y: Float) -> Result(Float, Nil) {
 
 /// The error function.
 ///
+/// This is an approximation, not a correctly rounded implementation. For
+/// \\(|x| > 0.5\\) it uses a low-degree approximation intended for small absolute
+/// error; see [`erfc`](#erfc) for its relative-accuracy limitations in the tails.
+///
 pub fn erf(x: Float) -> Float {
-  case x >=. 0.0 && x <=. 0.0 {
-    True -> 0.0
-    False -> {
-      case x >. 0.0 {
-        True -> 1.0 -. erfc_positive(x)
-        False -> erfc_positive(float.absolute_value(x)) -. 1.0
-      }
-    }
+  let magnitude = float.absolute_value(x)
+  case magnitude <=. 0.5, x >. 0.0 {
+    True, _ -> erf_near_zero(x)
+    False, True -> 1.0 -. erfc_positive(x)
+    False, False -> erfc_positive(magnitude) -. 1.0
   }
 }
 
-/// The complementary error function, defined as `1.0 -. erf(x)`.
+/// The complementary error function, defined as [`1.0 -. erf(x)`](#erf).
 ///
 /// This function is evaluated directly so that large positive values preserve
 /// the small positive tail of the complementary error function.
 ///
+/// The approximation prioritizes absolute error, not relative tail accuracy.
+/// For example, the relative error is approximately 0.7% at `x = 5.0`, 4.4% at
+/// `x = 10.0`, and 12.3% at `x = 20.0`. These examples are not a uniform error
+/// bound. This implementation is not suitable for high-relative-accuracy tail
+/// probabilities.
+///
 pub fn erfc(x: Float) -> Float {
-  case x >=. 0.0 && x <=. 0.0 {
-    True -> 1.0
-    False -> {
-      case x >. 0.0 {
-        True -> erfc_positive(x)
-        False -> 2.0 -. erfc_positive(float.absolute_value(x))
+  let magnitude = float.absolute_value(x)
+  case magnitude <=. 0.5, x >. 0.0 {
+    True, _ -> 1.0 -. erf_near_zero(x)
+    False, True -> erfc_positive(x)
+    False, False -> 2.0 -. erfc_positive(magnitude)
+  }
+}
+
+fn erf_near_zero(x: Float) -> Float {
+  let x_squared = x *. x
+  let polynomial =
+    1.0
+    +. x_squared
+    *. {
+      -0.3333333333333333
+      +. x_squared
+      *. {
+        0.1
+        +. x_squared
+        *. {
+          -0.023809523809523808
+          +. x_squared
+          *. {
+            0.004629629629629629
+            +. x_squared
+            *. {
+              -0.0007575757575757576
+              +. x_squared
+              *. {
+                0.00010683760683760684
+                +. x_squared
+                *. {
+                  -0.000013227513227513228
+                  +. x_squared
+                  *. 0.0000014589169000933707
+                }
+              }
+            }
+          }
+        }
       }
     }
-  }
+  x *. 1.1283791670955126 *. polynomial
 }
 
 fn erfc_positive(x: Float) -> Float {
@@ -5515,7 +6120,7 @@ fn erfc_positive(x: Float) -> Float {
   *. exponential(-1.0 *. x *. x)
 }
 
-/// The natural logarithm of the absolute value of the gamma function:
+/// The natural logarithm of the absolute value of the [gamma function](#gamma):
 ///
 /// \\[
 /// \ln(\left|\Gamma(x)\right|)
@@ -5532,7 +6137,8 @@ pub fn log_gamma(x: Float) -> Result(Float, Nil) {
 }
 
 /// The gamma function over the real numbers. The function is essentially equal to
-/// the factorial for any positive integer argument: \\(\Gamma(n) = (n - 1)!\\)
+/// the [factorial](#factorial) for any positive integer argument:
+/// \\(\Gamma(n) = (n - 1)!\\)
 ///
 /// The implemented gamma function is approximated through Lanczos approximation
 /// using the same coefficients used by the GNU Scientific Library.
@@ -5578,9 +6184,21 @@ fn is_gamma_pole(x: Float) -> Bool {
 }
 
 fn gamma_sign_unchecked(x: Float) -> Float {
-  case x >. 0.0 || sin(pi() *. x) >. 0.0 {
+  case x >. 0.0 || sin_pi(x) >. 0.0 {
     True -> 1.0
     False -> -1.0
+  }
+}
+
+// Reduce before multiplying by pi, preserving the distance from an integer.
+// Directly evaluating sin(pi * x) loses that distance near Gamma's poles.
+fn sin_pi(x: Float) -> Float {
+  let nearest = float.round(x)
+  let remainder = x -. int.to_float(nearest)
+  let reduced_sine = sin(pi() *. remainder)
+  case nearest % 2 == 0 {
+    True -> reduced_sine
+    False -> -1.0 *. reduced_sine
   }
 }
 
@@ -5589,7 +6207,7 @@ fn log_gamma_lanczos(x: Float) -> Float {
   case x <. 0.5 {
     True ->
       do_natural_logarithm(pi())
-      -. do_natural_logarithm(float.absolute_value(sin(pi() *. x)))
+      -. do_natural_logarithm(float.absolute_value(sin_pi(x)))
       -. log_gamma_lanczos(1.0 -. x)
     False -> {
       let z = x -. 1.0
@@ -5645,7 +6263,7 @@ pub fn incomplete_gamma(a: Float, x: Float) -> Result(Float, Nil) {
     True -> Error(Nil)
     False ->
       case x {
-        0.0 -> Ok(0.0)
+        _ if x <=. 0.0 -> Ok(0.0)
         _ if x <. a +. 1.0 -> incomplete_gamma_lower_series(a, x)
         _ -> incomplete_gamma_lower_from_complement(a, x)
       }
@@ -5786,12 +6404,15 @@ fn clamp_unit(x: Float) -> Float {
   }
 }
 
-/// The function returns a list of evenly spaced values within a specified interval
-/// `[start, stop)` based on a given increment size.
+/// The function returns a list of values from `start` towards `stop`, based on
+/// a given increment size. The start is included and the stop is excluded,
+/// whether the values are increasing or decreasing.
 ///
-/// Note that if `increment > 0`, the sequence progresses from `start`  towards `stop`, while if
+/// Note that if `increment > 0`, the sequence progresses from `start` towards `stop`, while if
 /// `increment < 0`, the sequence progresses from `start` towards `stop` in reverse.
 /// A zero increment returns an empty list.
+/// If adding the increment cannot change the current floating-point value, the
+/// current value is included and the range stops.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -5819,46 +6440,47 @@ fn clamp_unit(x: Float) -> Float {
 /// </details>
 ///
 pub fn step_range(start: Float, stop: Float, increment: Float) -> List(Float) {
-  case
-    increment == 0.0
-    || { start >=. stop && increment >. 0.0 }
-    || { start <=. stop && increment <. 0.0 }
-  {
+  case increment == 0.0 {
     True -> []
-    False -> {
-      let direction = case start <=. stop {
-        True -> 1.0
-        False -> -1.0
-      }
-      let increment_abs = float.absolute_value(increment)
-      let distance = float.absolute_value(start -. stop)
-      let num = float.ceiling(distance /. increment_abs) |> float.truncate()
-
-      do_step_range(start, increment_abs *. direction, num, [])
-    }
+    False -> do_step_range(start, stop, increment, [])
   }
 }
 
 fn do_step_range(
   current: Float,
+  stop: Float,
   increment: Float,
-  remaining_steps: Int,
   accumulator: List(Float),
 ) -> List(Float) {
-  case remaining_steps <= 0 {
-    True -> list.reverse(accumulator)
-    False ->
-      do_step_range(current +. increment, increment, remaining_steps - 1, [
-        current,
-        ..accumulator
-      ])
+  case step_range_contains(current, stop, increment) {
+    False -> list.reverse(accumulator)
+    True -> {
+      let next = current +. increment
+      case next == current {
+        True -> list.reverse([current, ..accumulator])
+        False -> do_step_range(next, stop, increment, [current, ..accumulator])
+      }
+    }
   }
+}
+
+fn step_range_contains(current: Float, stop: Float, increment: Float) -> Bool {
+  case increment >. 0.0 {
+    True -> current <. stop
+    False -> increment <. 0.0 && current >. stop
+  }
+}
+
+type StepRangeState {
+  StepRangeState(current: Float, stop: Float, increment: Float, active: Bool)
 }
 
 /// The function is similar to [`step_range`](#step_range) but instead returns a yielder
 /// (lazily evaluated sequence of elements). This function can be used whenever there is a need
 /// to generate a larger-than-usual sequence of elements.
 /// A zero increment returns an empty yielder.
+/// If adding the increment cannot change the current floating-point value, the
+/// current value is yielded and the range stops.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -5893,25 +6515,28 @@ pub fn yield_step_range(
   stop: Float,
   increment: Float,
 ) -> Yielder(Float) {
-  // Check if the range would be empty due to direction and increment
-  case
-    increment == 0.0
-    || { start >=. stop && increment >. 0.0 }
-    || { start <=. stop && increment <. 0.0 }
-  {
+  case increment == 0.0 {
     True -> yielder.empty()
-    False -> {
-      let direction = case start <=. stop {
-        True -> 1.0
-        False -> -1.0
-      }
-      let increment_abs = float.absolute_value(increment)
-      let distance = float.absolute_value(start -. stop)
-      let num = float.ceiling(distance /. increment_abs) |> float.truncate()
+    False ->
+      yielder.unfold(
+        from: StepRangeState(start, stop, increment, True),
+        with: step_range_step,
+      )
+  }
+}
 
-      yielder.map(yielder.range(0, num - 1), fn(index) {
-        start +. int.to_float(index) *. increment_abs *. direction
-      })
+fn step_range_step(
+  state: StepRangeState,
+) -> yielder.Step(Float, StepRangeState) {
+  let StepRangeState(current, stop, increment, active) = state
+  case active && step_range_contains(current, stop, increment) {
+    False -> yielder.Done
+    True -> {
+      let next = current +. increment
+      yielder.Next(
+        current,
+        StepRangeState(next, stop, increment, next != current),
+      )
     }
   }
 }
@@ -5919,7 +6544,9 @@ pub fn yield_step_range(
 /// The function returns a list of linearly spaced points over a specified
 /// interval. The endpoint of the interval can optionally be included/excluded. The number of
 /// points and whether the endpoint is included determine the spacing between values.
-/// The number of points (`steps`) must be non-negative; zero points returns an empty list.
+/// The number of points (`steps`) must be non-negative; requesting zero points returns an empty list.
+/// One point returns `start`. With at least two points, `start` and the included
+/// endpoint are preserved exactly. Floating-point rounding can produce repeated values.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -5953,43 +6580,9 @@ pub fn linear_space(
   steps: Int,
   endpoint: Bool,
 ) -> Result(List(Float), Nil) {
-  case steps {
-    _ if steps < 0 -> Error(Nil)
-    0 -> Ok([])
-    1 -> Ok([start])
-    _ -> {
-      let direction = case start <=. stop {
-        True -> 1.0
-        False -> -1.0
-      }
-      let increment_abs = case endpoint {
-        True -> float.absolute_value(start -. stop) /. int.to_float(steps - 1)
-        False -> float.absolute_value(start -. stop) /. int.to_float(steps)
-      }
-      let adjusted_stop = case endpoint {
-        True -> stop
-        False -> stop -. increment_abs *. direction
-      }
-
-      // Generate the sequence from `adjusted_stop` towards `start`
-      Ok(do_linear_space(adjusted_stop, increment_abs *. direction, steps, []))
-    }
-  }
-}
-
-fn do_linear_space(
-  current: Float,
-  increment: Float,
-  remaining_steps: Int,
-  acc: List(Float),
-) -> List(Float) {
-  case remaining_steps {
-    0 -> acc
-    _ ->
-      do_linear_space(current -. increment, increment, remaining_steps - 1, [
-        current,
-        ..acc
-      ])
+  case yield_linear_space(start, stop, steps, endpoint) {
+    Error(Nil) -> Error(Nil)
+    Ok(points) -> Ok(yielder.to_list(points))
   }
 }
 
@@ -6043,19 +6636,22 @@ pub fn yield_linear_space(
     0 -> Ok(yielder.empty())
     1 -> Ok(yielder.single(start))
     _ -> {
-      let direction = case start <=. stop {
-        True -> 1.0
-        False -> -1.0
+      let intervals = case endpoint {
+        True -> int.to_float(steps - 1)
+        False -> int.to_float(steps)
       }
-      let increment = case endpoint {
-        True -> float.absolute_value(start -. stop) /. int.to_float(steps - 1)
-        False -> float.absolute_value(start -. stop) /. int.to_float(steps)
-      }
-
       Ok({
         use index <- yielder.map(yielder.range(0, steps - 1))
 
-        start +. int.to_float(index) *. increment *. direction
+        // Compute each point independently, so rounding cannot accumulate or
+        // stall the sequence. Pin included endpoints rather than reconstructing
+        // them through floating-point arithmetic.
+        case index {
+          0 -> start
+          _ if endpoint && index == steps - 1 -> stop
+          _ ->
+            start +. { stop -. start } *. { int.to_float(index) /. intervals }
+        }
       })
     }
   }
@@ -6070,7 +6666,7 @@ pub fn yield_linear_space(
 /// the exponents are evenly spaced between `start` and `stop`. The `base`
 /// parameter must be positive when generating values, as negative bases lead to
 /// undefined behavior when computing fractional exponents. The number of points
-/// (`steps`) must be non-negative; zero points returns an empty list.
+/// (`steps`) must be non-negative; requesting zero points returns an empty list.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -6198,7 +6794,7 @@ pub fn yield_logarithmic_space(
 ///
 /// When generating values, `start` and `stop` must be positive because logarithms
 /// are undefined for non-positive values. The number of points (`steps`) must be
-/// non-negative; zero points returns an empty list.
+/// non-negative; requesting zero points returns an empty list.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -6310,7 +6906,7 @@ pub fn yield_geometric_space(
 
 /// Generates evenly spaced points around a center value. The total span (around the center value)
 /// is determined by the `radius` argument of the function.
-/// The number of points (`steps`) must be non-negative; zero points returns an empty list.
+/// The number of points (`steps`) must be non-negative; requesting zero points returns an empty list.
 ///
 /// <details>
 /// <summary>Examples</summary>

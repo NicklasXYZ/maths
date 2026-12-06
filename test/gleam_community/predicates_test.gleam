@@ -25,6 +25,21 @@ pub fn float_is_close_negative_tolerance_test() {
   |> should.equal(False)
 }
 
+pub fn float_is_close_signed_zero_test() {
+  // Zero tolerance still accepts both signs of zero, but no non-zero difference.
+  [0.0, -0.0]
+  |> list.each(fn(x) {
+    [0.0, -0.0]
+    |> list.each(fn(y) {
+      maths.is_close(x, y, 0.0, 0.0)
+      |> should.be_true()
+    })
+
+    maths.is_close(x, 1.0e-20, 0.0, 0.0)
+    |> should.be_false()
+  })
+}
+
 pub fn float_list_all_close_test() {
   let val = 99.0
   let ref_val = 100.0
