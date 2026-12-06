@@ -30,7 +30,8 @@
 //// Functions for working with integers and real numbers, including statistics,
 //// metrics, combinatorics, special functions, and numerical sequences.
 ////
-//// For functions that work with complex numbers, see `gleam_community/complex`.
+//// For functions that work with complex numbers, see
+//// [`gleam_community/complex`](complex.html).
 
 import gleam/bool
 import gleam/float
@@ -1081,8 +1082,8 @@ fn do_sinh(a: Float) -> Float
 /// a numeric value \\(y\\) that lies in the range \\(\(-\infty, +\infty\)\\).
 ///
 /// Floating-point values cannot represent the mathematical poles exactly. An
-/// input such as `pi() /. 2.0` is therefore evaluated by the target runtime and
-/// normally returns a large finite approximation. The `Result` wrapper is retained
+/// input such as [`pi() /. 2.0`](#pi) is therefore evaluated by the target runtime
+/// and normally returns a large finite approximation. The `Result` wrapper is retained
 /// for API compatibility.
 ///
 /// <details>
@@ -1196,8 +1197,8 @@ pub fn exponential(x: Float) -> Float {
 fn do_exponential(a: Float) -> Float
 
 /// The function calculates \\(\exp(x) - 1\\). It keeps small results accurate when
-/// `x` is close to zero, where subtracting `1` from `exponential(x)` can lose
-/// precision. This is also known as `expm1`.
+/// `x` is close to zero, where subtracting `1` from
+/// [`exponential(x)`](#exponential) can lose precision. This is also known as `expm1`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -1600,7 +1601,7 @@ pub fn ln_10() -> Float {
 /// The Euler–Mascheroni constant: \\(\gamma \approx 0.57721\dots\\).
 /// It is the limit of \\(1 + \frac{1}{2} + \dots + \frac{1}{n} - \ln(n)\\)
 /// as \\(n\\) tends to infinity.
-/// This is different from Euler's number, returned by `e()`.
+/// This is different from Euler's number, returned by [`e()`](#e).
 ///
 pub fn euler_mascheroni() -> Float {
   0.5772156649015329
@@ -1770,7 +1771,8 @@ pub fn round_ties_up(x: Float, p: Int) -> Float {
 /// The function rounds a float to a specific number of digits (after the decimal place or before
 /// if negative). In particular, the input \\(x\\) is cut off at the specified digit, so the result
 /// always has an absolute value less than or equal to the absolute value of \\(x\\). This rounding
-/// behaviour is similar to the behaviour of the Gleam stdlib `truncate` function.
+/// behaviour is similar to the behaviour of the Gleam stdlib
+/// [`truncate`](https://gleam-stdlib.hexdocs.pm/gleam/float.html#truncate) function.
 ///
 /// <details>
 /// <summary>Details</summary>
@@ -1823,7 +1825,8 @@ fn do_truncate_float(a: Float) -> Float
 /// The function rounds a float to a specific number of digits (after the decimal place or before
 /// if negative). In particular, the input \\(x\\) is rounded to the nearest integer value (at the
 /// specified digit) that is less than or equal to the input \\(x\\). This rounding behaviour is
-/// similar to the behaviour of the Gleam stdlib `floor` function.
+/// similar to the behaviour of the Gleam stdlib
+/// [`floor`](https://gleam-stdlib.hexdocs.pm/gleam/float.html#floor) function.
 ///
 /// <details>
 /// <summary>Details</summary>
@@ -1872,7 +1875,8 @@ fn do_floor(a: Float) -> Float
 /// The function rounds a float to a specific number of digits (after the decimal place or before
 /// if negative). In particular, the input \\(x\\) is rounded to the nearest integer value (at the
 /// specified digit) that is larger than or equal to the input \\(x\\). This rounding behaviour is
-/// similar to the behaviour of the Gleam stdlib `ceiling` function.
+/// similar to the behaviour of the Gleam stdlib
+/// [`ceiling`](https://gleam-stdlib.hexdocs.pm/gleam/float.html#ceiling) function.
 ///
 /// <details>
 /// <summary>Details</summary>
@@ -4423,8 +4427,8 @@ pub fn skewness(arr: List(Float)) -> Result(Float, Nil) {
 /// \\(\frac{(m - 1)n}{100}\\), where \\(m\\) is the length of the list.
 ///
 /// The percentile `n` must be between `0` and `100` inclusive. Values outside
-/// this range and empty lists return an error. Use `quantile` to calculate
-/// percentiles that are not whole numbers, such as the 97.5th percentile.
+/// this range and empty lists return an error. Use [`quantile`](#quantile) to
+/// calculate percentiles that are not whole numbers, such as the 97.5th percentile.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -4590,8 +4594,9 @@ pub fn zscore(arr: List(Float), ddof: Int) -> Result(List(Float), Nil) {
 /// Calculate the first, second, and third quartiles of the elements in a list.
 ///
 /// The returned tuple is `#(q1, q2, q3)`. The values use the same linear
-/// interpolation as `percentile(arr, 25)`, `percentile(arr, 50)`, and
-/// `percentile(arr, 75)`. The input is sorted once for all three quartiles.
+/// interpolation as [`percentile(arr, 25)`](#percentile),
+/// [`percentile(arr, 50)`](#percentile), and [`percentile(arr, 75)`](#percentile).
+/// The input is sorted once for all three quartiles.
 ///
 /// This function returns an error for an empty list.
 ///
@@ -4633,7 +4638,7 @@ pub fn quartiles(arr: List(Float)) -> Result(#(Float, Float, Float), Nil) {
 /// Calculate the interquartile range (IQR) of the elements in a list.
 ///
 /// The IQR is calculated as the difference between the third and first
-/// quartiles returned by `quartiles(arr)`.
+/// quartiles returned by [`quartiles(arr)`](#quartiles).
 ///
 /// This function returns an error for an empty list.
 ///
@@ -4972,8 +4977,10 @@ pub fn sorensen_dice_coefficient(
 /// - \\(\alpha\\) and \\(\beta\\) are parameters that weight the relative importance
 /// of the elements unique to \\(X\\) and \\(Y\\)
 ///
-/// The Tversky index reduces to the Jaccard index when \\(\alpha = \beta = 1\\) and
-/// to the Sørensen-Dice coefficient when \\(\alpha = \beta = 0.5\\). With the
+/// The Tversky index reduces to the [Jaccard index](#jaccard_index) when
+/// \\(\alpha = \beta = 1\\) and to the
+/// [Sørensen-Dice coefficient](#sorensen_dice_coefficient) when
+/// \\(\alpha = \beta = 0.5\\). With the
 /// non-negative parameters accepted by this function, the result lies in
 /// \\([0, 1]\\). The index equals 0 when there is no intersection between the two
 /// sets, indicating no similarity.
@@ -6003,7 +6010,7 @@ pub fn is_multiple(m: Int, k: Int) -> Bool {
 /// \text{B}(x, y) = \frac{\Gamma(x) \cdot \Gamma(y)}{\Gamma(x + y)}
 /// \\]
 ///
-/// The beta function is evaluated through the gamma function. The function
+/// The beta function is evaluated through the [gamma function](#gamma). The function
 /// returns `Error(Nil)` if \\(x\\), \\(y\\), or \\(x + y\\) is `0` or a negative
 /// integer, since the gamma function is undefined at those values.
 ///
@@ -6038,7 +6045,7 @@ pub fn erf(x: Float) -> Float {
   }
 }
 
-/// The complementary error function, defined as `1.0 -. erf(x)`.
+/// The complementary error function, defined as [`1.0 -. erf(x)`](#erf).
 ///
 /// This function is evaluated directly so that large positive values preserve
 /// the small positive tail of the complementary error function.
@@ -6110,7 +6117,7 @@ fn erfc_positive(x: Float) -> Float {
   *. exponential(-1.0 *. x *. x)
 }
 
-/// The natural logarithm of the absolute value of the gamma function:
+/// The natural logarithm of the absolute value of the [gamma function](#gamma):
 ///
 /// \\[
 /// \ln(\left|\Gamma(x)\right|)
@@ -6127,7 +6134,8 @@ pub fn log_gamma(x: Float) -> Result(Float, Nil) {
 }
 
 /// The gamma function over the real numbers. The function is essentially equal to
-/// the factorial for any positive integer argument: \\(\Gamma(n) = (n - 1)!\\)
+/// the [factorial](#factorial) for any positive integer argument:
+/// \\(\Gamma(n) = (n - 1)!\\)
 ///
 /// The implemented gamma function is approximated through Lanczos approximation
 /// using the same coefficients used by the GNU Scientific Library.

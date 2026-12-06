@@ -33,15 +33,17 @@
 //// z = a + bi
 //// \\]
 ////
-//// where \\(a, b \in \mathbb{R}\\) and \\(i^2 = -1\\). Functions that use
-//// logarithms, roots, powers, or inverse trigonometric functions return the
-//// principal value unless otherwise specified.
+//// where \\(a, b \in \mathbb{R}\\) and \\(i^2 = -1\\).
 ////
-//// Branch-cut values do not depend on the sign of a floating-point zero.
-//// On real-axis cuts, `asin` and `atanh` have imaginary parts opposite in sign
-//// to the real input; `acos` has the opposite imaginary sign to `asin`, and
-//// `acosh` has non-negative imaginary part. On imaginary-axis cuts, `asinh`
-//// and `atan` have real parts with the same sign as the imaginary input.
+//// Some complex functions, such as logarithms and square roots, can have several
+//// valid results for the same input. Unless otherwise specified, the library
+//// returns one chosen result, called the principal value. For example, both 2
+//// and -2 are square roots of 4, but [`square_root`](#square_root) returns 2.
+////
+//// Choosing one result this way can mean that a small change in the input causes
+//// a sudden jump in the result. The lines in the complex plane where this happens
+//// are called branch cuts. See each function's documentation for its behaviour on
+//// these cuts.
 
 import gleam/float
 import gleam/int
@@ -146,7 +148,7 @@ pub fn multiply(a: Complex, b: Complex) -> Complex {
 /// \\]
 ///
 /// This function follows the library's total division convention: if the
-/// denominator is zero, the result is `zero()`.
+/// denominator is zero, the result is [`zero()`](#zero).
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -268,7 +270,8 @@ pub fn from_float(real: Float) -> Complex {
 /// \\]
 ///
 /// The value \\(r\\) is the distance from zero and \\(\phi\\) is the angle in radians.
-/// This function is equivalent to calling `maths.polar_to_cartesian(r, phi)`
+/// This function is equivalent to calling
+/// [`maths.polar_to_cartesian(r, phi)`](maths.html#polar_to_cartesian)
 /// and constructing a complex value from the returned coordinates.
 ///
 /// <details>
@@ -300,9 +303,10 @@ pub fn from_polar(r: Float, phi: Float) -> Complex {
 /// a + bi \mapsto (|a + bi|, \arg(a + bi))
 /// \\]
 ///
-/// The returned tuple is `#(r, phi)`, where \\(r\\) is the absolute value and
-/// \\(\phi\\) is the principal argument in radians. This function is equivalent to calling
-/// `maths.cartesian_to_polar(z.real, z.imaginary)`.
+/// The returned tuple is `#(r, phi)`, where \\(r\\) is the [absolute value](#absolute_value)
+/// and \\(\phi\\) is the [principal argument](#argument) in radians. This function is
+/// equivalent to calling
+/// [`maths.cartesian_to_polar(z.real, z.imaginary)`](maths.html#cartesian_to_polar).
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -361,7 +365,7 @@ pub fn exponential(z: Complex) -> Complex {
 /// \\]
 ///
 /// This function follows the library's total division convention: the
-/// reciprocal of zero is `zero()`.
+/// reciprocal of zero is [`zero()`](#zero).
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -389,7 +393,8 @@ pub fn reciprocal(z: Complex) -> Complex {
 
 /// Raise \\(z\\) to a complex exponent.
 ///
-/// For non-zero \\(z\\), this function uses the principal logarithm:
+/// For non-zero \\(z\\), this function uses the
+/// [principal logarithm](#natural_logarithm):
 ///
 /// \\[
 /// z^w = e^{w \operatorname{Log}(z)}
@@ -399,8 +404,8 @@ pub fn reciprocal(z: Complex) -> Complex {
 /// principal value for non-zero bases.
 ///
 /// If \\(z = 0\\), the logarithm is not evaluated. Zero raised to a positive
-/// real exponent returns `Ok(zero())`. Zero raised to a zero, negative, or
-/// non-real exponent is undefined and returns `Error(Nil)`.
+/// real exponent returns [`Ok(zero())`](#zero). Zero raised to a zero, negative,
+/// or non-real exponent is undefined and returns `Error(Nil)`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -437,7 +442,8 @@ pub fn power(z: Complex, exponent: Complex) -> Result(Complex, Nil) {
 
 /// Raise \\(z\\) to a real-valued exponent.
 ///
-/// For non-zero \\(z\\), this function uses the principal logarithm:
+/// For non-zero \\(z\\), this function uses the
+/// [principal logarithm](#natural_logarithm):
 ///
 /// \\[
 /// z^p = e^{p \operatorname{Log}(z)}
@@ -445,10 +451,10 @@ pub fn power(z: Complex, exponent: Complex) -> Result(Complex, Nil) {
 ///
 /// Complex powers with non-integer exponents are generally multi-valued. This
 /// function returns the principal value. This is equivalent to calling
-/// `power(z, from_float(exponent))`.
+/// [`power(z, from_float(exponent))`](#power).
 ///
 /// If \\(z = 0\\), the logarithm is not evaluated. Positive exponents return
-/// `Ok(zero())`. Zero or negative exponents are undefined and return
+/// [`Ok(zero())`](#zero). Zero or negative exponents are undefined and return
 /// `Error(Nil)`.
 ///
 /// <details>
@@ -486,7 +492,7 @@ pub fn power_with_real_exponent(
 /// \\]
 ///
 /// Positive \\(n\\) values return the \\(n\\) complex roots, except that the roots of
-/// zero are returned as `Ok([zero()])`. Zero or negative root degrees are
+/// zero are returned as [`Ok([zero()])`](#zero). Zero or negative root degrees are
 /// not supported and return `Error(Nil)`.
 ///
 /// <details>
@@ -629,7 +635,7 @@ fn is_zero(z: Complex) -> Bool {
 /// \sum_{i=1}^n z_i
 /// \\]
 ///
-/// The sum of an empty list is `zero()`.
+/// The sum of an empty list is [`zero()`](#zero).
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -657,7 +663,7 @@ pub fn sum(arr: List(Complex)) -> Complex {
 /// \prod_{i=1}^n z_i
 /// \\]
 ///
-/// The product of an empty list is `one()`.
+/// The product of an empty list is [`one()`](#one).
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -766,7 +772,8 @@ pub fn absolute_difference(a: Complex, b: Complex) -> Float {
 /// \bar{z} = \frac{1}{n}\sum_{i=1}^n z_i
 /// \\]
 ///
-/// The real and imaginary parts are calculated separately using `maths.mean`.
+/// The real and imaginary parts are calculated separately using
+/// [`maths.mean`](maths.html#mean).
 /// This function returns an error for an empty list.
 ///
 /// <details>
@@ -877,6 +884,12 @@ pub fn all_close(
 ///
 /// The natural logarithm of zero is undefined and returns `Error(Nil)`.
 ///
+/// This choice of principal value has a branch cut along the negative real
+/// axis. On this cut, where the input's imaginary part is zero, the result's
+/// imaginary part is either \\(\pi\\) or \\(-\pi\\), following [`argument`](#argument).
+/// Using `0.0` or `-0.0` for the input's imaginary part can affect this choice,
+/// depending on the target's [`atan2`](maths.html#atan2) behaviour.
+///
 /// <details>
 /// <summary>Examples</summary>
 ///
@@ -932,9 +945,9 @@ pub fn natural_logarithm(z: Complex) -> Result(Complex, Nil) {
 /// \log_b(z) = \frac{\operatorname{Log}(z)}{\operatorname{Log}(b)}
 /// \\]
 ///
-/// The logarithm is calculated using principal natural logarithms. A zero
-/// input, zero base, or base whose principal natural logarithm is zero returns
-/// `Error(Nil)`.
+/// The logarithm is calculated using
+/// [principal natural logarithms](#natural_logarithm). A zero input, zero base,
+/// or base whose principal natural logarithm is zero returns `Error(Nil)`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -972,6 +985,10 @@ pub fn logarithm(z: Complex, base: Complex) -> Result(Complex, Nil) {
 ///
 /// The base-10 logarithm of zero is undefined and returns `Error(Nil)`.
 ///
+/// The branch cut lies on the negative real axis. See
+/// [`natural_logarithm`](#natural_logarithm) for how `0.0` and `-0.0` in the
+/// input's imaginary part can affect the choice of result.
+///
 /// <details>
 /// <summary>Examples</summary>
 ///
@@ -995,9 +1012,12 @@ pub fn logarithm_10(z: Complex) -> Result(Complex, Nil) {
 
 /// Return the principal square root of \\(z\\).
 ///
-/// This function returns the square root whose argument lies in the principal
-/// branch. On the negative real axis, the root has positive imaginary part;
-/// the sign of a floating-point zero does not change this choice.
+/// This function returns the square root with a non-negative real part.
+///
+/// This choice of principal value has a branch cut along the negative real
+/// axis. On this cut, where the input's imaginary part is zero, the result's
+/// imaginary part is positive. This choice is the same whether the input's
+/// imaginary part is `0.0` or `-0.0`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -1115,8 +1135,8 @@ pub fn cos(z: Complex) -> Complex {
 /// where \\(\cos(z) = 0\\), are undefined and return `Error(Nil)`.
 ///
 /// Floating-point values cannot represent the mathematical poles exactly. Values
-/// constructed using `maths.pi()` are evaluated as nearby finite inputs and only
-/// return an error if the computed denominator is exactly zero.
+/// constructed using [`maths.pi()`](maths.html#pi) are evaluated as nearby finite
+/// inputs and only return an error if the computed denominator is exactly zero.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -1165,7 +1185,12 @@ pub fn tan(z: Complex) -> Result(Complex, Nil) {
 /// \\(-\frac{\pi}{2} \le \operatorname{Re}(y) \le \frac{\pi}{2}\\).
 ///
 /// For finite inputs within the supported arithmetic range, the result is
-/// `Ok`. See the module documentation for the values on branch cuts.
+/// `Ok`.
+///
+/// On the real-axis branch cuts, where the imaginary part is zero and the real
+/// part has absolute value greater than one, the result's imaginary part has
+/// the opposite sign to the input's real part. This choice is the same whether the
+/// input's imaginary part is `0.0` or `-0.0`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -1202,7 +1227,12 @@ pub fn asin(z: Complex) -> Result(Complex, Nil) {
 /// \\(0 \le \operatorname{Re}(y) \le \pi\\).
 ///
 /// For finite inputs within the supported arithmetic range, the result is
-/// `Ok`. See the module documentation for the values on branch cuts.
+/// `Ok`.
+///
+/// On the real-axis branch cuts, where the imaginary part is zero and the real
+/// part has absolute value greater than one, the result's imaginary part has
+/// the same sign as the input's real part. This choice is the same whether the
+/// input's imaginary part is `0.0` or `-0.0`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -1252,6 +1282,11 @@ pub fn acos(z: Complex) -> Result(Complex, Nil) {
 ///
 /// This function returns `Error(Nil)` when either value inside the principal
 /// logarithms is zero, which occurs at \\(z = -i\\) and \\(z = i\\).
+///
+/// On the imaginary-axis branch cuts, where the real part is zero and the
+/// imaginary part has absolute value greater than one, the result's real part
+/// has the same sign as the input's imaginary part. This choice is the same whether
+/// the input's real part is `0.0` or `-0.0`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -1354,8 +1389,8 @@ pub fn cosh(z: Complex) -> Complex {
 /// the domain, where \\(\cosh(z) = 0\\), are undefined and return `Error(Nil)`.
 ///
 /// Floating-point values cannot represent the mathematical poles exactly. Values
-/// constructed using `maths.pi()` are evaluated as nearby finite inputs and only
-/// return an error if the computed denominator is exactly zero.
+/// constructed using [`maths.pi()`](maths.html#pi) are evaluated as nearby finite
+/// inputs and only return an error if the computed denominator is exactly zero.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -1404,7 +1439,12 @@ pub fn tanh(z: Complex) -> Result(Complex, Nil) {
 /// \\(-\frac{\pi}{2} \le \operatorname{Im}(y) \le \frac{\pi}{2}\\).
 ///
 /// For finite inputs within the supported arithmetic range, the result is
-/// `Ok`. See the module documentation for the values on branch cuts.
+/// `Ok`.
+///
+/// On the imaginary-axis branch cuts, where the real part is zero and the
+/// imaginary part has absolute value greater than one, the result's real part
+/// has the same sign as the input's imaginary part. This choice is the same whether
+/// the input's real part is `0.0` or `-0.0`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -1458,7 +1498,11 @@ pub fn asinh(z: Complex) -> Result(Complex, Nil) {
 /// \\(-\pi < \operatorname{Im}(y) \le \pi\\).
 ///
 /// For finite inputs within the supported arithmetic range, the result is
-/// `Ok`. See the module documentation for the values on branch cuts.
+/// `Ok`.
+///
+/// On the real-axis branch cut, where the imaginary part is zero and the real
+/// part is less than one, the result's imaginary part is non-negative. This
+/// choice is the same whether the input's imaginary part is `0.0` or `-0.0`.
 ///
 /// <details>
 /// <summary>Examples</summary>
@@ -1508,6 +1552,11 @@ pub fn acosh(z: Complex) -> Result(Complex, Nil) {
 ///
 /// This function returns `Error(Nil)` when either value inside the principal
 /// logarithms is zero, which occurs at \\(z = -1\\) and \\(z = 1\\).
+///
+/// On the real-axis branch cuts, where the imaginary part is zero and the real
+/// part has absolute value greater than one, the result's imaginary part has
+/// the opposite sign to the input's real part. This choice is the same whether the
+/// input's imaginary part is `0.0` or `-0.0`.
 ///
 /// <details>
 /// <summary>Examples</summary>
